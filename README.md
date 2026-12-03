@@ -34,6 +34,11 @@ apt-get -y install pkg-config libncursesw6 libtinfo6 libncurses-dev libnl-cli-3-
 Please note the "w" in `libncursesw6`, which stands for the _wide-character_ variant of ncurses.
 This is required for [proper rendering on UTF-8 terminals](https://github.com/uoaerg/wavemon/issues/70).
 
+On openSUSE, this can be done using
+```bash
+zypper install -y pkg-config ncurses-devel libnl3-devel
+```
+
 ## How to build
 
 wavemon uses `autoconf`, so that in most cases you can simply run
