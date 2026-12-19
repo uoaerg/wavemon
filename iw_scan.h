@@ -2,7 +2,11 @@
  * Scan-related definitions.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+#ifndef IW_SCAN_H
+#define IW_SCAN_H
+
 #include "iw_if.h"
+#include "iw_nl80211.h"
 
 /*
  *	Organization of scan results
@@ -24,6 +28,7 @@
  * @bss_capa:	     BSS capability flags
  * @bss_sta_count:   BSS station count
  * @bss_chan_usage:  BSS channel utilisation
+ * @sec:             Wi-Fi security parameters
  */
 struct scan_entry {
 	struct ether_addr	ap_addr;
@@ -43,6 +48,7 @@ struct scan_entry {
 	uint16_t		bss_capa;
 	uint8_t			bss_sta_count,
 				bss_chan_usage;
+	struct iw_nl80211_security sec;
 
 	struct scan_entry	*next;
 };
@@ -235,3 +241,5 @@ typedef enum {
 
 	/* 222-255 reserved */
 } ie_id_t;
+
+#endif /* IW_SCAN_H */

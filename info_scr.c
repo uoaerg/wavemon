@@ -82,6 +82,55 @@ void sampling_stop(void)
 	pthread_join(sampling_thread, NULL);
 }
 
+#define SPEED_UPDATE_INTERVAL_SEC	1.0
+
+static struct {
+	bool		have_prev;
+	uint64_t	prev_rx_bytes;
+	uint64_t	prev_tx_bytes;
+	struct timespec prev_ts;
+	int		prev_if_idx;
+	double		net_mbps;
+} speed_state;
+
+static void update_speed_stats(const struct iw_nl80211_linkstat *ls)
+{
+	double dt;
+
+	if (!ls->speed_valid)
+		return;
+
+	if (!speed_state.have_prev || speed_state.prev_if_idx != conf.if_idx) {
+		speed_state.have_prev     = true;
+		speed_state.prev_rx_bytes = ls->speed_rx_bytes;
+		speed_state.prev_tx_bytes = ls->speed_tx_bytes;
+		speed_state.prev_ts       = ls->sample_ts;
+		speed_state.prev_if_idx   = conf.if_idx;
+		speed_state.net_mbps      = 0.0;
+		return;
+	}
+
+	dt = (ls->sample_ts.tv_sec - speed_state.prev_ts.tv_sec) +
+	     (ls->sample_ts.tv_nsec - speed_state.prev_ts.tv_nsec) / 1e9;
+	if (dt < SPEED_UPDATE_INTERVAL_SEC)
+		return;
+
+	if (ls->speed_rx_bytes >= speed_state.prev_rx_bytes &&
+	    ls->speed_tx_bytes >= speed_state.prev_tx_bytes) {
+		double total_bytes =
+			(double)(ls->speed_rx_bytes - speed_state.prev_rx_bytes) +
+			(double)(ls->speed_tx_bytes - speed_state.prev_tx_bytes);
+
+		speed_state.net_mbps = (total_bytes * 8.0) / (dt * 1e6);
+	} else {
+		speed_state.net_mbps = 0.0;
+	}
+
+	speed_state.prev_rx_bytes = ls->speed_rx_bytes;
+	speed_state.prev_tx_bytes = ls->speed_tx_bytes;
+	speed_state.prev_ts       = ls->sample_ts;
+}
+
 static void display_levels(void)
 {
 	static float qual, signal, noise, ssnr;
@@ -91,7 +140,8 @@ static void display_levels(void)
 	 *        solution using 3 levels of different colour.
 	 */
 	int8_t nscale[2] = { conf.noise_min, conf.noise_max },
-	     lvlscale[2] = { -40, -20};
+	     lvlscale[2] = { -40, -20},
+	     speedscale[2] = { -1, 1 };
 	char tmp[0x100];
 	int line;
 	bool noise_data_valid;
@@ -110,7 +160,7 @@ static void display_levels(void)
 	if (sig_level > 0)
 		sig_level *= -1;
 
-	for (line = 1; line <= WH_LEVEL; line++)
+	for (line = 1; line < WH_LEVEL; line++)
 		mvwclrtoborder(w_levels, line, 1);
 
 	if (ls_cur->bss_signal_qual) {
@@ -150,10 +200,10 @@ static void display_levels(void)
 
 	/* Spacer */
 	line++;
-	if (!noise_data_valid)
-		line++;
 
-	if (sig_level != 0) {
+	if (sig_level == 0) {
+		line++;
+	} else {
 		signal = ewma(signal, sig_level, conf.meter_decay / 100.0);
 
 		mvwclrtoborder(w_levels, line, 1);
@@ -169,9 +219,20 @@ static void display_levels(void)
 		if (conf.hthreshold_action)
 			waddthreshold(w_levels, line, signal, conf.hthreshold,
 				      conf.sig_min, conf.sig_max, lvlscale, '<');
+		line++;
 	}
 
+	/* Spacer */
 	line++;
+
+	/* Real-time network speed in Mbps */
+	mvwclrtoborder(w_levels, line, 1);
+	mvwaddstr(w_levels, line++, 1, "network speed: ");
+	snprintf(tmp, sizeof(tmp), "%.2f Mbps", speed_state.net_mbps);
+	waddstr_b(w_levels, tmp);
+	waddbar(w_levels, line++,
+		speed_state.net_mbps > 0.001 ? log10(speed_state.net_mbps) : -3.0,
+		-3.0, 3.0, speedscale, true);
 
 	if (noise_data_valid) {
 		noise = ewma(noise, ls_cur->survey.noise, conf.meter_decay / 100.0);
@@ -369,8 +430,55 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 	}
 	wclrtoborder(w_info);
 
-	/* Frequency / channel */
+	/* Wi-Fi security */
 	wmove(w_info, 2, 1);
+	waddstr(w_info, "security: ");
+	if (ether_addr_is_zero(&ls_cur->bssid) || !ls_cur->security.known) {
+		waddstr_b(w_info, "n/a");
+	} else {
+		const struct iw_nl80211_security *sec = &ls_cur->security;
+
+		if (sec->has_wpa || sec->has_rsn) {
+			if (sec->akm[0])
+				snprintf(tmp, sizeof(tmp), "%s (%s)", sec->protocol, sec->akm);
+			else
+				snprintf(tmp, sizeof(tmp), "%s", sec->protocol);
+			waddstr_b(w_info, tmp);
+
+			if (sec->pairwise[0]) {
+				if (sec->group[0] && strcmp(sec->pairwise, sec->group) != 0) {
+					waddstr(w_info, ", pairwise: ");
+					waddstr_b(w_info, sec->pairwise);
+					waddstr(w_info, ", group: ");
+					waddstr_b(w_info, sec->group);
+				} else {
+					waddstr(w_info, ", cipher: ");
+					waddstr_b(w_info, sec->pairwise);
+				}
+			} else if (sec->group[0]) {
+				waddstr(w_info, ", group: ");
+				waddstr_b(w_info, sec->group);
+			}
+
+			waddstr(w_info, ", MFP: ");
+			if (ls_cur->mfp)
+				waddstr_b(w_info, "active");
+			else if (sec->mfpr)
+				waddstr_b(w_info, "required");
+			else if (sec->mfpc)
+				waddstr_b(w_info, "capable");
+			else
+				waddstr_b(w_info, "off");
+		} else if (sec->privacy) {
+			wadd_attr_str(w_info, COLOR_PAIR(CP_RED) | A_BOLD, "WEP");
+		} else {
+			wadd_attr_str(w_info, COLOR_PAIR(CP_RED) | A_BOLD, "Open (unencrypted)");
+		}
+	}
+	wclrtoborder(w_info);
+
+	/* Frequency / channel */
+	wmove(w_info, 3, 1);
 	if (ifs->freq) {
 		waddstr(w_info, "freq: ");
 		sprintf(tmp, "%d MHz", ifs->freq);
@@ -421,7 +529,7 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 	wclrtoborder(w_info);
 
 	/* Beacons */
-	wmove(w_info, 3, 1);
+	wmove(w_info, 4, 1);
 	if (ls_cur->beacons) {
 		waddstr(w_info, "beacons: ");
 		sprintf(tmp, "%llu", (unsigned long long)ls_cur->beacons);
@@ -468,7 +576,7 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 	wclrtoborder(w_info);
 
 	/* Channel data */
-	wmove(w_info, 4, 1);
+	wmove(w_info, 5, 1);
 	if (iw_nl80211_have_survey_data(ls_cur)) {
 		waddstr(w_info, "channel ");
 		waddstr(w_info, "active: ");
@@ -482,7 +590,7 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 			waddstr_b(w_info, pretty_time_ms(ls_cur->survey.time.ext_busy));
 		}
 
-		wmove(w_info, 5, 1);
+		wmove(w_info, 6, 1);
 		waddstr(w_info, "channel rx: ");
 		waddstr_b(w_info, pretty_time_ms(ls_cur->survey.time.rx));
 
@@ -505,7 +613,7 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 				sprintf(tmp, " (exp: %u kB/s)",  ls_cur->expected_thru);
 			waddstr(w_info, tmp);
 		}
-		wmove(w_info, 5, 1);
+		wmove(w_info, 6, 1);
 		waddstr(w_info, "tx rate: ");
 		waddstr_b(w_info, ls_cur->tx_bitrate[0] ? ls_cur->tx_bitrate : "n/a");
 	}
@@ -513,7 +621,7 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 	wclrtoborder(w_info);
 
 	/* TX Power */
-	wmove(w_info, 6, 1);
+	wmove(w_info, 7, 1);
 	waddstr(w_info, "tx power: ");
 	sprintf(tmp, "%g dBm (%.2f mW)", ifs->tx_power, dbm2mw(ifs->tx_power));
 	waddstr_b(w_info, tmp);
@@ -526,7 +634,7 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 	wclrtoborder(w_info);
 
 	/* Retry handling */
-	wmove(w_info, 7, 1);
+	wmove(w_info, 8, 1);
 	waddstr(w_info, "retry short/long: ");
 	sprintf(tmp, "%u", ifs->phy.retry_short);
 	waddstr_b(w_info, tmp);
@@ -788,7 +896,7 @@ static void display_static_parts(WINDOW *w_if, WINDOW *w_info, WINDOW *w_net)
 	if (ifinfo_is_up(&net_info)) {
 		display_info(w_info, &ifs);
 	} else {
-		for (int i = 1; i <= WH_INFO; i++)
+		for (int i = 1; i < WH_INFO; i++)
 			mvwclrtoborder(w_info, i, 1);
 	}
 	wrefresh(w_info);
@@ -821,6 +929,7 @@ void scr_info_init(void)
 		initialized = true;
 	}
 
+	memset(&speed_state, 0, sizeof(speed_state));
 	sampling_init(false);
 
 	while (!ready) {
@@ -839,6 +948,7 @@ int scr_info_loop(WINDOW *w_menu)
 			ls_tmp = ls_cur;
 			ls_cur = ls_new;
 			ls_new = NULL;
+			update_speed_stats(ls_cur);
 		}
 		pthread_mutex_unlock(&linkstat_mutex);
 	}

@@ -92,6 +92,14 @@ static void fmt_scan_entry(struct scan_entry *cur, char buf[], size_t buflen)
 	if (cur->mesh_enabled) {
 		len += snprintf(buf + len, buflen - len, ", Mesh");
 	}
+	if (cur->sec.known && cur->sec.protocol[0] && len < buflen) {
+		if (cur->sec.akm[0])
+			len += snprintf(buf + len, buflen - len, ", %s (%s)",
+					cur->sec.protocol, cur->sec.akm);
+		else
+			len += snprintf(buf + len, buflen - len, ", %s",
+					cur->sec.protocol);
+	}
 }
 
 static void display_aplist(WINDOW *w_aplst)
