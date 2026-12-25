@@ -2,11 +2,9 @@
  * nl80211 calls and utilies. These were mostly taken from the iw code.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#include "iw_if.h"
-#include "iw_scan.h"
 #include "wavemon.h"
-#include <errno.h>
 #include <net/if.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -847,19 +845,25 @@ static int link_sta_handler(struct nl_msg *msg, void *arg) {
   if (sinfo[NL80211_STA_INFO_CONNECTED_TIME])
     ls->connected_time = nla_get_u32(sinfo[NL80211_STA_INFO_CONNECTED_TIME]);
 
-  if (sinfo[NL80211_STA_INFO_RX_BYTES64])
+  if (sinfo[NL80211_STA_INFO_RX_BYTES64]) {
     ls->rx_bytes = nla_get_u64(sinfo[NL80211_STA_INFO_RX_BYTES64]);
-  else if (sinfo[NL80211_STA_INFO_RX_BYTES])
+    ls->have_bytes = true;
+  } else if (sinfo[NL80211_STA_INFO_RX_BYTES]) {
     ls->rx_bytes = nla_get_u32(sinfo[NL80211_STA_INFO_RX_BYTES]);
+    ls->have_bytes = true;
+  }
   if (sinfo[NL80211_STA_INFO_RX_PACKETS])
     ls->rx_packets = nla_get_u32(sinfo[NL80211_STA_INFO_RX_PACKETS]);
   if (sinfo[NL80211_STA_INFO_RX_DROP_MISC])
     ls->rx_drop_misc = nla_get_u64(sinfo[NL80211_STA_INFO_RX_DROP_MISC]);
 
-  if (sinfo[NL80211_STA_INFO_TX_BYTES64])
+  if (sinfo[NL80211_STA_INFO_TX_BYTES64]) {
     ls->tx_bytes = nla_get_u64(sinfo[NL80211_STA_INFO_TX_BYTES64]);
-  else if (sinfo[NL80211_STA_INFO_TX_BYTES])
+    ls->have_bytes = true;
+  } else if (sinfo[NL80211_STA_INFO_TX_BYTES]) {
     ls->tx_bytes = nla_get_u32(sinfo[NL80211_STA_INFO_TX_BYTES]);
+    ls->have_bytes = true;
+  }
   if (sinfo[NL80211_STA_INFO_TX_PACKETS])
     ls->tx_packets = nla_get_u32(sinfo[NL80211_STA_INFO_TX_PACKETS]);
 
@@ -946,33 +950,13 @@ void iw_nl80211_get_linkstat(struct iw_nl80211_linkstat *ls) {
                 &ls->bssid);
 
     handle_interface_cmd(&cmd_getstation);
+    /* Timestamp the byte counters for the network speed calculation. */
+    clock_gettime(CLOCK_MONOTONIC, &ls->sample_ts);
 
     /* Channel survey data */
     iw_nl80211_get_survey(&ls->survey);
   }
 
-  clock_gettime(CLOCK_MONOTONIC, &ls->sample_ts);
-  {
-    char path[128];
-    uint64_t rx = 0, tx = 0;
-
-    snprintf(path, sizeof(path), "/sys/class/net/%s/statistics/rx_bytes",
-             conf_ifname());
-    if (read_u64_file(path, &rx) == 1) {
-      snprintf(path, sizeof(path), "/sys/class/net/%s/statistics/tx_bytes",
-               conf_ifname());
-      if (read_u64_file(path, &tx) == 1) {
-        ls->speed_rx_bytes = rx;
-        ls->speed_tx_bytes = tx;
-        ls->speed_valid = true;
-      }
-    }
-    if (!ls->speed_valid && (ls->rx_bytes || ls->tx_bytes)) {
-      ls->speed_rx_bytes = ls->rx_bytes;
-      ls->speed_tx_bytes = ls->tx_bytes;
-      ls->speed_valid = true;
-    }
-  }
 }
 
 void iw_nl80211_getreg(struct iw_nl80211_reg *ir) {

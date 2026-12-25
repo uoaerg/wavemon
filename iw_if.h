@@ -17,9 +17,6 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#ifndef IW_IF_H
-#define IW_IF_H
-
 #include "wavemon.h"
 #include "nl80211.h"
 #include <netdb.h>
@@ -33,22 +30,6 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 
-/* Definitions from linux/ieee80211.h (not necessarily part of distro headers) */
-#define WLAN_CAPABILITY_ESS		(1<<0)
-#define WLAN_CAPABILITY_IBSS		(1<<1)
-#define WLAN_CAPABILITY_IS_STA_BSS(cap) \
-		(!((cap) & (WLAN_CAPABILITY_ESS | WLAN_CAPABILITY_IBSS)))
-#define WLAN_CAPABILITY_PRIVACY		(1<<4)
-
-/* 802.11h */
-#define WLAN_CAPABILITY_SPECTRUM_MGMT   (1<<8)
-#define WLAN_CAPABILITY_QOS             (1<<9)
-#define WLAN_CAPABILITY_SHORT_SLOT_TIME (1<<10)
-#define WLAN_CAPABILITY_APSD            (1<<11)
-#define WLAN_CAPABILITY_RADIO_MEASURE   (1<<12)
-#define WLAN_CAPABILITY_DSSS_OFDM       (1<<13)
-#define WLAN_CAPABILITY_DEL_BACK        (1<<14)
-#define WLAN_CAPABILITY_IMM_BACK        (1<<15)
 
 /**
  * struct interface_info - record wireless interface information
@@ -171,7 +152,6 @@ extern bool default_interface_is_rfkill_blocked(void);
  */
 extern ssize_t read_file(const char *path, char *buf, size_t buflen);
 extern int read_number_file(const char *path, uint32_t *num);
-extern int read_u64_file(const char *path, uint64_t *num);
 
 extern char *ether_addr(const struct ether_addr *ea);
 extern char *ether_lookup(const struct ether_addr *ea);
@@ -190,5 +170,3 @@ extern int ieee80211_frequency_to_channel(int freq);
 extern const char *channel_width_name(enum nl80211_chan_width width);
 extern const char *channel_type_name(enum nl80211_channel_type channel_type);
 extern const char *iftype_name(enum nl80211_iftype iftype);
-
-#endif /* IW_IF_H */
