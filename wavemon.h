@@ -17,6 +17,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#ifndef WAVEMON_H
+#define WAVEMON_H
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -50,9 +53,9 @@
  */
 enum info_screen_geometry {
 	WH_IFACE = 2,	/* 'Interface' area at the top */
-	WH_LEVEL = 9,	/* Level meters */
+	WH_LEVEL = 12,	/* Level meters */
 	WH_STATS = 3,	/* WiFi statistics area */
-	WH_INFO  = 8,	/* WiFi information area */
+	WH_INFO  = 9,	/* WiFi information area */
 	WH_NET   = 7,	/* Network interface information area */
 	WH_MENU  = 1	/* Menu bar at the bottom */
 };
@@ -414,3 +417,5 @@ static inline int reverse_range(int val, int min, int max)
 	assert(min <= val && val <= max);
 	return max - (val - min);
 }
+
+#endif /* WAVEMON_H */

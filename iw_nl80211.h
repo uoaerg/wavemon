@@ -2,7 +2,11 @@
  * Definitions and functions for nl80211 based routines.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+#ifndef IW_NL80211_H
+#define IW_NL80211_H
+
 #include <stdbool.h>
+#include <time.h>
 #include <netinet/ether.h>
 
 #include <netlink/netlink.h>
@@ -144,6 +148,36 @@ struct iw_nl80211_survey {
 };
 extern void iw_nl80211_get_survey(struct iw_nl80211_survey *sd);
 
+/**
+ * struct iw_nl80211_security - Wi-Fi security parameters parsed from BSS IEs
+ * @known:     whether BSS capability or security IEs were available
+ * @privacy:   WLAN_CAPABILITY_PRIVACY bit set
+ * @has_wpa:   WPA1 vendor IE present
+ * @has_rsn:   RSN (WPA2/WPA3) IE present
+ * @mfpc:      RSN Management Frame Protection Capable
+ * @mfpr:      RSN Management Frame Protection Required
+ * @protocol:  security protocol string (e.g. "WPA2", "WPA3", "WPA2/WPA3", "WEP", "Open")
+ * @akm:       authentication/key management suites (e.g. "PSK", "SAE", "802.1X")
+ * @pairwise:  pairwise cipher suites (e.g. "CCMP", "CCMP/TKIP")
+ * @group:     group cipher suite (e.g. "CCMP", "TKIP")
+ */
+struct iw_nl80211_security {
+	bool	known;
+	bool	privacy;
+	bool	has_wpa;
+	bool	has_rsn;
+	bool	mfpc;
+	bool	mfpr;
+
+	char	protocol[32];
+	char	akm[48];
+	char	pairwise[48];
+	char	group[24];
+};
+extern void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
+				      uint16_t capa, bool have_capa,
+				      const uint8_t *ie, size_t ielen);
+
 /* struct iw_nl80211_linkstat - aggregate link statistics
  * @status:           association status (%nl80211_bss_status)
  * @bssid:            station MAC address
@@ -174,6 +208,11 @@ extern void iw_nl80211_get_survey(struct iw_nl80211_survey *sd);
  * @mfp:              Management Frame Protection
  * @tdls:             Tunneled Direct Link Setup
  * @survey:           channel survey data (where present)
+ * @sample_ts:        monotonic timestamp of when this sample was taken
+ * @speed_rx_bytes:   RX byte counter used for speed calculation
+ * @speed_tx_bytes:   TX byte counter used for speed calculation
+ * @speed_valid:      whether @speed_{rx,tx}_bytes are valid
+ * @security:         Wi-Fi security parameters of associated BSS
  */
 struct iw_nl80211_linkstat {
 	uint32_t	  	status;
@@ -218,6 +257,12 @@ struct iw_nl80211_linkstat {
 	 * Channel survey data (requires suitable card, e.g. ath9k).
 	 */
 	struct iw_nl80211_survey	survey;
+
+	struct timespec			sample_ts;
+	uint64_t			speed_rx_bytes,
+					speed_tx_bytes;
+	bool				speed_valid;
+	struct iw_nl80211_security	security;
 };
 extern void iw_nl80211_get_linkstat(struct iw_nl80211_linkstat *ls);
 extern void iw_cache_update(struct iw_nl80211_linkstat *ls);
@@ -304,3 +349,5 @@ static inline int no_seq_check(struct nl_msg __attribute__((unused))*msg,
 {
 	return NL_OK;
 }
+
+#endif /* IW_NL80211_H */
