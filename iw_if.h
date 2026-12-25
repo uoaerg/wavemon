@@ -17,6 +17,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#ifndef IW_IF_H
+#define IW_IF_H
+
 #include "wavemon.h"
 #include "nl80211.h"
 #include <netdb.h>
@@ -168,6 +171,7 @@ extern bool default_interface_is_rfkill_blocked(void);
  */
 extern ssize_t read_file(const char *path, char *buf, size_t buflen);
 extern int read_number_file(const char *path, uint32_t *num);
+extern int read_u64_file(const char *path, uint64_t *num);
 
 extern char *ether_addr(const struct ether_addr *ea);
 extern char *ether_lookup(const struct ether_addr *ea);
@@ -186,3 +190,5 @@ extern int ieee80211_frequency_to_channel(int freq);
 extern const char *channel_width_name(enum nl80211_chan_width width);
 extern const char *channel_type_name(enum nl80211_channel_type channel_type);
 extern const char *iftype_name(enum nl80211_iftype iftype);
+
+#endif /* IW_IF_H */

@@ -47,6 +47,20 @@ int read_number_file(const char *path, uint32_t *num) {
 	return sscanf(buf, "%u", num);
 }
 
+/** Read 64-bit unsigned contents of @path into @num. Return 1 if ok, 0 on format error, -1 on error */
+int read_u64_file(const char *path, uint64_t *num) {
+	char buf[64];
+	int rc = read_file(path, buf, sizeof(buf));
+	unsigned long long val;
+
+	if (rc < 0)
+		return rc;
+	rc = sscanf(buf, "%llu", &val);
+	if (rc == 1)
+		*num = (uint64_t)val;
+	return rc;
+}
+
 /* Return true if all ethernet octets are zero. */
 bool ether_addr_is_zero(const struct ether_addr *ea)
 {

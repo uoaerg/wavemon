@@ -214,11 +214,18 @@ static int scan_dump_handler(struct nl_msg *msg, void *arg)
 	if (bss[NL80211_BSS_TSF])
 		new->tsf = nla_get_u64(bss[NL80211_BSS_TSF]);
 
-	if (bss[NL80211_BSS_INFORMATION_ELEMENTS]) {
-		uint8_t *ie = nla_data(bss[NL80211_BSS_INFORMATION_ELEMENTS]);
-		int ielen   = nla_len(bss[NL80211_BSS_INFORMATION_ELEMENTS]);
+	if (bss[NL80211_BSS_INFORMATION_ELEMENTS] || bss[NL80211_BSS_BEACON_IES]) {
+		struct nlattr *ie_attr = bss[NL80211_BSS_INFORMATION_ELEMENTS]
+					 ? bss[NL80211_BSS_INFORMATION_ELEMENTS]
+					 : bss[NL80211_BSS_BEACON_IES];
+		uint8_t *ie = nla_data(ie_attr);
+		int ielen   = nla_len(ie_attr);
 
-		while (ielen >= 2 && ielen >= ie[1]) {
+		iw_nl80211_parse_security(&new->sec, new->bss_capa,
+					  bss[NL80211_BSS_CAPABILITY] != NULL,
+					  ie, ielen);
+
+		while (ielen >= 2 && ielen >= ie[1] + 2) {
 			const ie_id_t id  = (ie_id_t)ie[0];
 			const uint8_t len = (uint8_t)ie[1];
 
@@ -249,6 +256,10 @@ static int scan_dump_handler(struct nl_msg *msg, void *arg)
 			ielen -= ie[1] + 2;
 			ie    += ie[1] + 2;
 		}
+	} else {
+		iw_nl80211_parse_security(&new->sec, new->bss_capa,
+					  bss[NL80211_BSS_CAPABILITY] != NULL,
+					  NULL, 0);
 	}
 
 	/* Update stats */
