@@ -845,25 +845,19 @@ static int link_sta_handler(struct nl_msg *msg, void *arg) {
   if (sinfo[NL80211_STA_INFO_CONNECTED_TIME])
     ls->connected_time = nla_get_u32(sinfo[NL80211_STA_INFO_CONNECTED_TIME]);
 
-  if (sinfo[NL80211_STA_INFO_RX_BYTES64]) {
+  if (sinfo[NL80211_STA_INFO_RX_BYTES64])
     ls->rx_bytes = nla_get_u64(sinfo[NL80211_STA_INFO_RX_BYTES64]);
-    ls->have_bytes = true;
-  } else if (sinfo[NL80211_STA_INFO_RX_BYTES]) {
+  else if (sinfo[NL80211_STA_INFO_RX_BYTES])
     ls->rx_bytes = nla_get_u32(sinfo[NL80211_STA_INFO_RX_BYTES]);
-    ls->have_bytes = true;
-  }
   if (sinfo[NL80211_STA_INFO_RX_PACKETS])
     ls->rx_packets = nla_get_u32(sinfo[NL80211_STA_INFO_RX_PACKETS]);
   if (sinfo[NL80211_STA_INFO_RX_DROP_MISC])
     ls->rx_drop_misc = nla_get_u64(sinfo[NL80211_STA_INFO_RX_DROP_MISC]);
 
-  if (sinfo[NL80211_STA_INFO_TX_BYTES64]) {
+  if (sinfo[NL80211_STA_INFO_TX_BYTES64])
     ls->tx_bytes = nla_get_u64(sinfo[NL80211_STA_INFO_TX_BYTES64]);
-    ls->have_bytes = true;
-  } else if (sinfo[NL80211_STA_INFO_TX_BYTES]) {
+  else if (sinfo[NL80211_STA_INFO_TX_BYTES])
     ls->tx_bytes = nla_get_u32(sinfo[NL80211_STA_INFO_TX_BYTES]);
-    ls->have_bytes = true;
-  }
   if (sinfo[NL80211_STA_INFO_TX_PACKETS])
     ls->tx_packets = nla_get_u32(sinfo[NL80211_STA_INFO_TX_PACKETS]);
 

@@ -381,7 +381,6 @@ extern void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
  * @tdls:             Tunneled Direct Link Setup
  * @survey:           channel survey data (where present)
  * @sample_ts:        monotonic time at which the station info was read
- * @have_bytes:       whether the driver reported @rx_bytes and/or @tx_bytes
  * @security:         Wi-Fi security parameters of associated BSS
  */
 struct iw_nl80211_linkstat {
@@ -429,7 +428,6 @@ struct iw_nl80211_linkstat {
 	struct iw_nl80211_survey	survey;
 
 	struct timespec			sample_ts;
-	bool				have_bytes;
 	struct iw_nl80211_security	security;
 };
 extern void iw_nl80211_get_linkstat(struct iw_nl80211_linkstat *ls);

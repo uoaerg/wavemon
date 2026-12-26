@@ -33,11 +33,10 @@ including interface name, type, ESSID, and available encryption formats.
 
 Below, in the
 .B Levels
-section, you can see bargraphs showing (1) relative signal quality,
-(2) signal level in dBm, and (3) real-time network speed in Mbps.
-If the wireless driver also supports noise level information,
-additionally (4) noise level in dBm and (5) Signal-Noise-Ratio (SNR) in dB
-are shown.  The colour of the signal level bargraph changes
+section, you can see up to four bargraphs showing (1) relative signal quality
+and (2) signal level in dBm. If the wireless driver also supports noise level
+information, additionally (3) noise level in dBm and (4) Signal-Noise-Ratio
+(SNR) in dB are shown.  The colour of the signal level bargraph changes
 from red to yellow and green at fixed levels. If thresholds have been set,
 two arrows on the signal level graph will show the positions of the current
 thresholds.
@@ -45,7 +44,10 @@ thresholds.
 The
 .B Statistics
 section displays packet and byte counters and a few other packet-related
-statistics.
+statistics. Where the driver reports station byte counters, the current
+receive and transmit speeds in Mbps are shown next to the byte counts. They
+are computed from the byte counters once per second and smoothed with an
+exponential moving average, so that they settle within a few seconds.
 
 The subsequent
 .B Info

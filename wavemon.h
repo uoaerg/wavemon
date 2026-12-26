@@ -53,7 +53,7 @@
  */
 enum info_screen_geometry {
 	WH_IFACE = 2,	/* 'Interface' area at the top */
-	WH_LEVEL = 12,	/* Level meters */
+	WH_LEVEL = 9,	/* Level meters */
 	WH_STATS = 3,	/* WiFi statistics area */
 	WH_INFO  = 9,	/* WiFi information area */
 	WH_NET   = 7,	/* Network interface information area */
