@@ -447,30 +447,12 @@ static int have_split_wiphy_handler(struct nl_msg *msg, void *arg) {
   return NL_SKIP;
 }
 
+/* Append @sep and @tok to @buf, or only @tok if @buf is empty; truncates. */
 static void append_token(char *buf, size_t buflen, const char *tok,
                          const char *sep) {
-  size_t toklen, seplen, curlen;
-  const char *p;
+  size_t len = strlen(buf);
 
-  if (!tok || !*tok)
-    return;
-
-  toklen = strlen(tok);
-  seplen = strlen(sep);
-  p = buf;
-  while (*p) {
-    if (strncmp(p, tok, toklen) == 0 &&
-        (p[toklen] == '\0' || strncmp(p + toklen, sep, seplen) == 0))
-      return;
-    p = strstr(p, sep);
-    if (!p)
-      break;
-    p += seplen;
-  }
-
-  curlen = strlen(buf);
-  if (curlen + 1 < buflen)
-    snprintf(buf + curlen, buflen - curlen, "%s%s", curlen ? sep : "", tok);
+  snprintf(buf + len, buflen - len, "%s%s", len ? sep : "", tok);
 }
 
 static const char *cipher_suite_name(const uint8_t *suite, char *buf,
@@ -603,10 +585,11 @@ static void parse_rsn_wpa_body(struct iw_nl80211_security *sec,
   uint16_t cnt;
 
   if (len == 0) {
-    append_token(sec->group, sizeof(sec->group), is_rsn ? "CCMP" : "TKIP", "/");
-    append_token(sec->pairwise, sizeof(sec->pairwise), is_rsn ? "CCMP" : "TKIP",
-                 "/");
-    append_token(sec->akm, sizeof(sec->akm), "802.1X", "/");
+    append_token(sec->group, sizeof(sec->group), is_rsn ? "CCMP" : "TKIP",
+                 " ");
+    append_token(sec->pairwise, sizeof(sec->pairwise),
+                 is_rsn ? "CCMP" : "TKIP", " ");
+    append_token(sec->akm, sizeof(sec->akm), "802.1X", " ");
     if (is_rsn)
       *has_wpa2 = true;
     return;
@@ -616,7 +599,7 @@ static void parse_rsn_wpa_body(struct iw_nl80211_security *sec,
   if (pos + 4 > len)
     return;
   append_token(sec->group, sizeof(sec->group),
-               cipher_suite_name(data + pos, tmp, sizeof(tmp)), "/");
+               cipher_suite_name(data + pos, tmp, sizeof(tmp)), " ");
   pos += 4;
 
   /* Pairwise Cipher Suite Count (2 bytes) + Suites */
@@ -626,7 +609,7 @@ static void parse_rsn_wpa_body(struct iw_nl80211_security *sec,
   pos += 2;
   for (uint16_t i = 0; i < cnt && pos + 4 <= len; i++, pos += 4) {
     append_token(sec->pairwise, sizeof(sec->pairwise),
-                 cipher_suite_name(data + pos, tmp, sizeof(tmp)), "/");
+                 cipher_suite_name(data + pos, tmp, sizeof(tmp)), " ");
   }
   if (pos + 2 > len)
     return;
@@ -640,7 +623,7 @@ static void parse_rsn_wpa_body(struct iw_nl80211_security *sec,
     append_token(sec->akm, sizeof(sec->akm),
                  akm_suite_name(data + pos, is_rsn, has_wpa2, has_wpa3, has_owe,
                                 tmp, sizeof(tmp)),
-                 "/");
+                 " ");
   }
 
   /* RSN Capabilities (2 bytes) */
@@ -658,7 +641,9 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec, uint16_t capa,
                                bool have_capa, const uint8_t *ie,
                                size_t ielen) {
   static const uint8_t wpa_oui_type[4] = {0x00, 0x50, 0xf2, 0x01};
-  bool has_wpa1 = false, has_wpa2 = false, has_wpa3 = false, has_owe = false;
+  bool has_wpa2 = false, has_wpa3 = false, has_owe = false;
+  const uint8_t *rsn = NULL, *wpa = NULL;
+  size_t rsn_len = 0, wpa_len = 0;
 
   memset(sec, 0, sizeof(*sec));
 
@@ -675,26 +660,35 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec, uint16_t capa,
     if (id == IE_RSN && len >= 2 && (payload[0] | (payload[1] << 8)) == 1) {
       sec->known = true;
       sec->has_rsn = true;
-      parse_rsn_wpa_body(sec, payload + 2, len - 2, true, &has_wpa2, &has_wpa3,
-                         &has_owe);
+      rsn = payload + 2;
+      rsn_len = len - 2;
     } else if (id == IE_VENDOR_SPECIFIC && len >= 6 &&
                memcmp(payload, wpa_oui_type, 4) == 0 &&
                (payload[4] | (payload[5] << 8)) == 1) {
       sec->known = true;
       sec->has_wpa = true;
-      has_wpa1 = true;
-      parse_rsn_wpa_body(sec, payload + 6, len - 6, false, &has_wpa2, &has_wpa3,
-                         &has_owe);
+      wpa = payload + 6;
+      wpa_len = len - 6;
     }
 
     ielen -= len + 2;
     ie += len + 2;
   }
 
+  /*
+   * A mixed WPA/WPA2 BSS advertises both elements; show the suites of RSN,
+   * which any WPA2-capable client uses, and those of WPA only without RSN.
+   */
+  if (sec->has_rsn)
+    parse_rsn_wpa_body(sec, rsn, rsn_len, true, &has_wpa2, &has_wpa3, &has_owe);
+  else if (sec->has_wpa)
+    parse_rsn_wpa_body(sec, wpa, wpa_len, false, &has_wpa2, &has_wpa3,
+                       &has_owe);
+
   if (sec->has_wpa || sec->has_rsn) {
     if (sec->has_rsn && !has_wpa2 && !has_wpa3 && !has_owe)
       has_wpa2 = true;
-    if (has_wpa1)
+    if (sec->has_wpa)
       append_token(sec->protocol, sizeof(sec->protocol), "WPA", "/");
     if (has_wpa2)
       append_token(sec->protocol, sizeof(sec->protocol), "WPA2", "/");
