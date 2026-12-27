@@ -640,6 +640,8 @@ static void parse_rsn_wpa_body(struct iw_nl80211_security *sec,
 void iw_nl80211_parse_security(struct iw_nl80211_security *sec, uint16_t capa,
                                bool have_capa, const uint8_t *ie,
                                size_t ielen) {
+  // Microsoft WPA OUI 00:50:F2:01.
+  // https://www.wi-fi.org/system/files/WPA_80211_v3_1_090922.pdf
   static const uint8_t wpa_oui_type[4] = {0x00, 0x50, 0xf2, 0x01};
   bool has_wpa2 = false, has_wpa3 = false, has_owe = false;
   const uint8_t *rsn = NULL, *wpa = NULL;

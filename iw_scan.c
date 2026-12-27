@@ -256,10 +256,6 @@ static int scan_dump_handler(struct nl_msg *msg, void *arg)
 			ielen -= ie[1] + 2;
 			ie    += ie[1] + 2;
 		}
-	} else {
-		iw_nl80211_parse_security(&new->sec, new->bss_capa,
-					  bss[NL80211_BSS_CAPABILITY] != NULL,
-					  NULL, 0);
 	}
 
 	/* Update stats */
