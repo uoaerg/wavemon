@@ -221,9 +221,7 @@ static int scan_dump_handler(struct nl_msg *msg, void *arg)
 		uint8_t *ie = nla_data(ie_attr);
 		int ielen   = nla_len(ie_attr);
 
-		iw_nl80211_parse_security(&new->sec, new->bss_capa,
-					  bss[NL80211_BSS_CAPABILITY] != NULL,
-					  ie, ielen);
+		iw_nl80211_parse_security(&new->sec, ie, ielen);
 
 		while (ielen >= 2 && ielen >= ie[1] + 2) {
 			const ie_id_t id  = (ie_id_t)ie[0];

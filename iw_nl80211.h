@@ -322,20 +322,17 @@ extern void iw_nl80211_get_survey(struct iw_nl80211_survey *sd);
 
 /**
  * struct iw_nl80211_security - Wi-Fi security parameters parsed from BSS IEs
- * @known:     whether BSS capability or security IEs were available
- * @privacy:   WLAN_CAPABILITY_PRIVACY bit set
  * @has_wpa:   WPA1 vendor IE present
  * @has_rsn:   RSN (WPA2/WPA3) IE present
  * @mfpc:      RSN Management Frame Protection Capable
  * @mfpr:      RSN Management Frame Protection Required
- * @protocol:  security protocol string (e.g. "WPA2", "WPA3", "WPA2/WPA3", "WEP", "Open")
+ * @protocol:  security protocol string (e.g. "WPA", "WPA2", "WPA2/WPA3");
+ *             empty without WPA/RSN IEs (WEP or open: see the BSS capability)
  * @akm:       authentication/key management suites (e.g. "PSK", "SAE", "802.1X")
  * @pairwise:  pairwise cipher suites (e.g. "CCMP", "CCMP/TKIP")
  * @group:     group cipher suite (e.g. "CCMP", "TKIP")
  */
 struct iw_nl80211_security {
-	bool	known;
-	bool	privacy;
 	bool	has_wpa;
 	bool	has_rsn;
 	bool	mfpc;
@@ -347,7 +344,6 @@ struct iw_nl80211_security {
 	char	group[24];
 };
 extern void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
-				      uint16_t capa, bool have_capa,
 				      const uint8_t *ie, size_t ielen);
 
 /* struct iw_nl80211_linkstat - aggregate link statistics
@@ -371,6 +367,7 @@ extern void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
  * @signal_avg:       average signal strength in dBm
  * @bss_signal:       signal strength of BSS probe in dBm (or 0)
  * @bss_signal_qual:  unitless signal strength of BSS probe, 0..100
+ * @bss_capa:         BSS capability flags
  * @tx_bitrate:       string describing current TX bitrate
  * @rx_bitrate:       string describing current RX bitrate
  * @cts_protection:   whether CTS protection is set
@@ -412,6 +409,7 @@ struct iw_nl80211_linkstat {
 
 	int8_t			bss_signal;
 	uint8_t			bss_signal_qual;
+	uint16_t		bss_capa;
 
 	char			tx_bitrate[100],
 				rx_bitrate[100];

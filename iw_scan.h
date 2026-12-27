@@ -2,9 +2,6 @@
  * Scan-related definitions.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#ifndef IW_SCAN_H
-#define IW_SCAN_H
-
 #include "iw_if.h"
 #include "iw_nl80211.h"
 
@@ -97,5 +94,3 @@ struct scan_result {
 };
 
 extern void *do_scan(void *sr_ptr);
-
-#endif /* IW_SCAN_H */

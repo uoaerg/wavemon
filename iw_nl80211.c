@@ -637,9 +637,8 @@ static void parse_rsn_wpa_body(struct iw_nl80211_security *sec,
   }
 }
 
-void iw_nl80211_parse_security(struct iw_nl80211_security *sec, uint16_t capa,
-                               bool have_capa, const uint8_t *ie,
-                               size_t ielen) {
+void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
+                               const uint8_t *ie, size_t ielen) {
   // Microsoft WPA OUI 00:50:F2:01.
   // https://www.wi-fi.org/system/files/WPA_80211_v3_1_090922.pdf
   static const uint8_t wpa_oui_type[4] = {0x00, 0x50, 0xf2, 0x01};
@@ -649,25 +648,18 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec, uint16_t capa,
 
   memset(sec, 0, sizeof(*sec));
 
-  if (have_capa) {
-    sec->known = true;
-    sec->privacy = (capa & WLAN_CAPABILITY_PRIVACY) != 0;
-  }
-
   while (ie && ielen >= 2 && ielen >= (size_t)ie[1] + 2) {
     const ie_id_t id = (ie_id_t)ie[0];
     const uint8_t len = ie[1];
     const uint8_t *payload = ie + 2;
 
     if (id == IE_RSN && len >= 2 && (payload[0] | (payload[1] << 8)) == 1) {
-      sec->known = true;
       sec->has_rsn = true;
       rsn = payload + 2;
       rsn_len = len - 2;
     } else if (id == IE_VENDOR_SPECIFIC && len >= 6 &&
                memcmp(payload, wpa_oui_type, 4) == 0 &&
                (payload[4] | (payload[5] << 8)) == 1) {
-      sec->known = true;
       sec->has_wpa = true;
       wpa = payload + 6;
       wpa_len = len - 6;
@@ -698,9 +690,6 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec, uint16_t capa,
       append_token(sec->protocol, sizeof(sec->protocol), "WPA3", "/");
     if (has_owe)
       append_token(sec->protocol, sizeof(sec->protocol), "OWE", "/");
-  } else if (sec->known) {
-    snprintf(sec->protocol, sizeof(sec->protocol), "%s",
-             sec->privacy ? "WEP" : "Open");
   }
 }
 
@@ -745,6 +734,10 @@ static int link_handler(struct nl_msg *msg, void *arg) {
     ls->bss_signal = s / 100;
   }
 
+  if (bss[NL80211_BSS_CAPABILITY]) {
+     ls->bss_capa = nla_get_u16(bss[NL80211_BSS_CAPABILITY]);
+  }
+
   ls->status = nla_get_u32(bss[NL80211_BSS_STATUS]);
   switch (ls->status) {
   case NL80211_BSS_STATUS_ASSOCIATED: /* apparently no longer used */
@@ -755,13 +748,10 @@ static int link_handler(struct nl_msg *msg, void *arg) {
       struct nlattr *ie_attr = bss[NL80211_BSS_INFORMATION_ELEMENTS]
                                    ? bss[NL80211_BSS_INFORMATION_ELEMENTS]
                                    : bss[NL80211_BSS_BEACON_IES];
-      uint16_t capa = bss[NL80211_BSS_CAPABILITY]
-                          ? nla_get_u16(bss[NL80211_BSS_CAPABILITY])
-                          : 0;
 
-      iw_nl80211_parse_security(
-          &ls->security, capa, bss[NL80211_BSS_CAPABILITY] != NULL,
-          ie_attr ? nla_data(ie_attr) : NULL, ie_attr ? nla_len(ie_attr) : 0);
+      iw_nl80211_parse_security(&ls->security,
+                                ie_attr ? nla_data(ie_attr) : NULL,
+                                ie_attr ? nla_len(ie_attr) : 0);
     }
     break;
   }

@@ -82,23 +82,36 @@ static void fmt_scan_entry(struct scan_entry *cur, char buf[], size_t buflen)
 		} else {
 			len += snprintf(buf + len, buflen - len, " ESS");
 		}
-		if (cur->bss_capa & WLAN_CAPABILITY_RADIO_MEASURE)
-			len += snprintf(buf + len, buflen - len, ", Radio Measure");
-		if (cur->bss_capa & WLAN_CAPABILITY_SPECTRUM_MGMT)
-			len += snprintf(buf + len, buflen - len, ", Spectrum Mgmt");
 	} else if (cur->bss_capa & WLAN_CAPABILITY_IBSS) {
 		len += snprintf(buf + len, buflen - len, " IBSS");
 	}
 	if (cur->mesh_enabled) {
 		len += snprintf(buf + len, buflen - len, ", Mesh");
 	}
-	if (cur->sec.known && cur->sec.protocol[0] && len < buflen) {
-		if (cur->sec.akm[0])
-			len += snprintf(buf + len, buflen - len, ", %s (%s)",
-					cur->sec.protocol, cur->sec.akm);
-		else
-			len += snprintf(buf + len, buflen - len, ", %s",
-					cur->sec.protocol);
+
+    /*
+     *  Security Information (the 'Open' case is color-coded in green):
+     * +-------------+------------------+------------------+-------------------------+
+     * | Privacy Bit | RSN IE (ID 48)   | WPA IE (ID 221)  | Security Type           |
+     * +-------------+------------------+------------------+-------------------------+
+     * | 0           | Absent           | Absent           | Open (unencrypted)      |
+     * | 1           | Absent           | Absent           | WEP                     |
+     * | 1           | Absent           | Present          | WPA1                    |
+     * | 1           | Present          | Absent           | WPA2 / WPA3 / OWE       |
+     * | 1           | Present          | Present          | WPA1/WPA2 mixed mode    |
+     * +-------------+------------------+------------------+-------------------------+
+     */
+	if (cur->sec.has_wpa || cur->sec.has_rsn)
+		len += snprintf(buf + len, buflen - len, ", %s", cur->sec.protocol);
+	else if (cur->bss_capa & WLAN_CAPABILITY_PRIVACY)
+		len += snprintf(buf + len, buflen - len, ", WEP");
+
+    /* Additional ESS flags (if any). */
+	if (cur->bss_capa & WLAN_CAPABILITY_ESS) {
+		if (cur->bss_capa & WLAN_CAPABILITY_RADIO_MEASURE)
+			len += snprintf(buf + len, buflen - len, ", Radio Measure");
+		if (cur->bss_capa & WLAN_CAPABILITY_SPECTRUM_MGMT)
+			len += snprintf(buf + len, buflen - len, ", Spectrum Mgmt");
 	}
 }
 

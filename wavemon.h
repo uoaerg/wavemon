@@ -17,9 +17,6 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#ifndef WAVEMON_H
-#define WAVEMON_H
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -417,5 +414,3 @@ static inline int reverse_range(int val, int min, int max)
 	assert(min <= val && val <= max);
 	return max - (val - min);
 }
-
-#endif /* WAVEMON_H */

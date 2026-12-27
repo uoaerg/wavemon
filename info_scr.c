@@ -625,7 +625,7 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 	/* Wi-Fi security */
 	wmove(w_info, 8, 1);
 	waddstr(w_info, "security: ");
-	if (ether_addr_is_zero(&ls_cur->bssid) || !ls_cur->security.known) {
+	if (ether_addr_is_zero(&ls_cur->bssid)) {
 		waddstr_b(w_info, "n/a");
 	} else {
 		const struct iw_nl80211_security *sec = &ls_cur->security;
@@ -661,7 +661,7 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 				waddstr_b(w_info, "capable");
 			else
 				waddstr_b(w_info, "off");
-		} else if (sec->privacy) {
+		} else if (ls_cur->bss_capa & WLAN_CAPABILITY_PRIVACY) { // Privacy bit set.
 			wadd_attr_str(w_info, COLOR_PAIR(CP_RED) | A_BOLD, "WEP");
 		} else {
 			wadd_attr_str(w_info, COLOR_PAIR(CP_RED) | A_BOLD, "Open (unencrypted)");
