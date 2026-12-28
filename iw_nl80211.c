@@ -493,9 +493,11 @@ static const char *cipher_suite_name(const uint8_t *suite, char *buf,
   return buf;
 }
 
+/* Security protocols implied by the RSN AKM suites; several may be set. */
+enum { SEC_WPA2 = 1 << 0, SEC_WPA3 = 1 << 1, SEC_OWE = 1 << 2 };
+
 static const char *akm_suite_name(const uint8_t *suite, bool is_rsn,
-                                  bool *has_wpa2, bool *has_wpa3, bool *has_owe,
-                                  char *buf, size_t buflen) {
+                                  unsigned *flags, char *buf, size_t buflen) {
   static const uint8_t oui_rsn[3] = {0x00, 0x0f, 0xac};
   static const uint8_t oui_wpa[3] = {0x00, 0x50, 0xf2};
 
@@ -509,66 +511,66 @@ static const char *akm_suite_name(const uint8_t *suite, bool is_rsn,
   } else if (is_rsn && memcmp(suite, oui_rsn, 3) == 0) {
     switch (suite[3]) {
     case 1:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "802.1X";
     case 2:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "PSK";
     case 3:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "FT/802.1X";
     case 4:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "FT/PSK";
     case 5:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "802.1X/SHA-256";
     case 6:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "PSK/SHA-256";
     case 7:
       return "TDLS";
     case 8:
-      *has_wpa3 = true;
+      *flags |= SEC_WPA3;
       return "SAE";
     case 9:
-      *has_wpa3 = true;
+      *flags |= SEC_WPA3;
       return "FT/SAE";
     case 11:
-      *has_wpa3 = true;
+      *flags |= SEC_WPA3;
       return "802.1X/Suite-B";
     case 12:
-      *has_wpa3 = true;
+      *flags |= SEC_WPA3;
       return "802.1X/Suite-B-192";
     case 13:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "FT/802.1X/SHA-384";
     case 14:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "FILS/SHA-256";
     case 15:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "FILS/SHA-384";
     case 16:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "FT/FILS/SHA-256";
     case 17:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "FT/FILS/SHA-384";
     case 18:
-      *has_owe = true;
+      *flags |= SEC_OWE;
       return "OWE";
     case 19:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "FT/PSK/SHA-384";
     case 20:
-      *has_wpa2 = true;
+      *flags |= SEC_WPA2;
       return "PSK/SHA-384";
     case 24:
-      *has_wpa3 = true;
+      *flags |= SEC_WPA3;
       return "SAE-EXT";
     case 25:
-      *has_wpa3 = true;
+      *flags |= SEC_WPA3;
       return "FT/SAE-EXT";
     }
   }
@@ -577,9 +579,11 @@ static const char *akm_suite_name(const uint8_t *suite, bool is_rsn,
   return buf;
 }
 
-static void parse_rsn_wpa_body(struct iw_nl80211_security *sec,
-                               const uint8_t *data, size_t len, bool is_rsn,
-                               bool *has_wpa2, bool *has_wpa3, bool *has_owe) {
+/* Parse an RSN or WPA element body into @sec; return the SEC_* flags. */
+static unsigned parse_rsn_wpa_body(struct iw_nl80211_security *sec,
+                                   const uint8_t *data, size_t len,
+                                   bool is_rsn) {
+  unsigned flags = 0;
   char tmp[32];
   size_t pos = 0;
   uint16_t cnt;
@@ -590,21 +594,19 @@ static void parse_rsn_wpa_body(struct iw_nl80211_security *sec,
     append_token(sec->pairwise, sizeof(sec->pairwise),
                  is_rsn ? "CCMP" : "TKIP", " ");
     append_token(sec->akm, sizeof(sec->akm), "802.1X", " ");
-    if (is_rsn)
-      *has_wpa2 = true;
-    return;
+    return is_rsn ? SEC_WPA2 : 0;
   }
 
   /* Group Data Cipher Suite (4 bytes) */
   if (pos + 4 > len)
-    return;
+    return flags;
   append_token(sec->group, sizeof(sec->group),
                cipher_suite_name(data + pos, tmp, sizeof(tmp)), " ");
   pos += 4;
 
   /* Pairwise Cipher Suite Count (2 bytes) + Suites */
   if (pos + 2 > len)
-    return;
+    return flags;
   cnt = data[pos] | (data[pos + 1] << 8);
   pos += 2;
   for (uint16_t i = 0; i < cnt && pos + 4 <= len; i++, pos += 4) {
@@ -612,17 +614,16 @@ static void parse_rsn_wpa_body(struct iw_nl80211_security *sec,
                  cipher_suite_name(data + pos, tmp, sizeof(tmp)), " ");
   }
   if (pos + 2 > len)
-    return;
+    return flags;
 
   /* AKM Suite Count (2 bytes) + Suites */
   cnt = data[pos] | (data[pos + 1] << 8);
   pos += 2;
   if (is_rsn && cnt == 0)
-    *has_wpa2 = true;
+    flags |= SEC_WPA2;
   for (uint16_t i = 0; i < cnt && pos + 4 <= len; i++, pos += 4) {
     append_token(sec->akm, sizeof(sec->akm),
-                 akm_suite_name(data + pos, is_rsn, has_wpa2, has_wpa3, has_owe,
-                                tmp, sizeof(tmp)),
+                 akm_suite_name(data + pos, is_rsn, &flags, tmp, sizeof(tmp)),
                  " ");
   }
 
@@ -635,6 +636,8 @@ static void parse_rsn_wpa_body(struct iw_nl80211_security *sec,
     if (caps & (1 << 7))
       sec->mfpc = true;
   }
+
+  return flags;
 }
 
 void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
@@ -642,7 +645,7 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
   // Microsoft WPA OUI 00:50:F2:01.
   // https://www.wi-fi.org/system/files/WPA_80211_v3_1_090922.pdf
   static const uint8_t wpa_oui_type[4] = {0x00, 0x50, 0xf2, 0x01};
-  bool has_wpa2 = false, has_wpa3 = false, has_owe = false;
+  unsigned flags = 0;
   const uint8_t *rsn = NULL, *wpa = NULL;
   size_t rsn_len = 0, wpa_len = 0;
 
@@ -653,16 +656,27 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
     const uint8_t len = ie[1];
     const uint8_t *payload = ie + 2;
 
-    if (id == IE_RSN && len >= 2 && (payload[0] | (payload[1] << 8)) == 1) {
-      sec->has_rsn = true;
-      rsn = payload + 2;
-      rsn_len = len - 2;
-    } else if (id == IE_VENDOR_SPECIFIC && len >= 6 &&
-               memcmp(payload, wpa_oui_type, 4) == 0 &&
-               (payload[4] | (payload[5] << 8)) == 1) {
-      sec->has_wpa = true;
-      wpa = payload + 6;
-      wpa_len = len - 6;
+    switch (id) {
+    case IE_RSN:
+      // Decode low/high byte of payload as RSN version, which must be 1.
+      if (len >= 2 && (payload[0] | (payload[1] << 8)) == 1) {
+        sec->has_rsn = true;
+        rsn = payload + 2;
+        rsn_len = len - 2;
+      }
+      break;
+    case IE_VENDOR_SPECIFIC:
+      // WPA OUI with version 00:50:F2:01 is inserted before version field.
+      // Parsing of RSN version field is as above.
+      if (len >= 6 && memcmp(payload, wpa_oui_type, 4) == 0 &&
+          (payload[4] | (payload[5] << 8)) == 1) {
+        sec->has_wpa = true;
+        wpa = payload + 6;
+        wpa_len = len - 6;
+      }
+      break;
+    default: /* ignored */
+      break;
     }
 
     ielen -= len + 2;
@@ -674,21 +688,20 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
    * which any WPA2-capable client uses, and those of WPA only without RSN.
    */
   if (sec->has_rsn)
-    parse_rsn_wpa_body(sec, rsn, rsn_len, true, &has_wpa2, &has_wpa3, &has_owe);
+    flags = parse_rsn_wpa_body(sec, rsn, rsn_len, true);
   else if (sec->has_wpa)
-    parse_rsn_wpa_body(sec, wpa, wpa_len, false, &has_wpa2, &has_wpa3,
-                       &has_owe);
+    flags = parse_rsn_wpa_body(sec, wpa, wpa_len, false);
 
   if (sec->has_wpa || sec->has_rsn) {
-    if (sec->has_rsn && !has_wpa2 && !has_wpa3 && !has_owe)
-      has_wpa2 = true;
+    if (sec->has_rsn && !flags)
+      flags = SEC_WPA2;
     if (sec->has_wpa)
       append_token(sec->protocol, sizeof(sec->protocol), "WPA", "/");
-    if (has_wpa2)
+    if (flags & SEC_WPA2)
       append_token(sec->protocol, sizeof(sec->protocol), "WPA2", "/");
-    if (has_wpa3)
+    if (flags & SEC_WPA3)
       append_token(sec->protocol, sizeof(sec->protocol), "WPA3", "/");
-    if (has_owe)
+    if (flags & SEC_OWE)
       append_token(sec->protocol, sizeof(sec->protocol), "OWE", "/");
   }
 }
