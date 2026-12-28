@@ -831,6 +831,9 @@ static int link_sta_handler(struct nl_msg *msg, void *arg) {
   if (sinfo[NL80211_STA_INFO_CONNECTED_TIME])
     ls->connected_time = nla_get_u32(sinfo[NL80211_STA_INFO_CONNECTED_TIME]);
 
+  /* RX/TX bytes and their sampling timestamp. */
+  clock_gettime(CLOCK_MONOTONIC, &ls->sample_ts);
+
   if (sinfo[NL80211_STA_INFO_RX_BYTES64])
     ls->rx_bytes = nla_get_u64(sinfo[NL80211_STA_INFO_RX_BYTES64]);
   else if (sinfo[NL80211_STA_INFO_RX_BYTES])
@@ -930,8 +933,6 @@ void iw_nl80211_get_linkstat(struct iw_nl80211_linkstat *ls) {
                 &ls->bssid);
 
     handle_interface_cmd(&cmd_getstation);
-    /* Timestamp the byte counters for the network speed calculation. */
-    clock_gettime(CLOCK_MONOTONIC, &ls->sample_ts);
 
     /* Channel survey data */
     iw_nl80211_get_survey(&ls->survey);

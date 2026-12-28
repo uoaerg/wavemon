@@ -7,7 +7,6 @@
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "iw_nl80211.h"
 
 /* GLOBAL VARIABLES */
 static struct nl_sock *scan_wait_sk;

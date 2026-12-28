@@ -2,8 +2,6 @@
  * Definitions and functions for nl80211 based routines.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-#ifndef IW_NL80211_H
-#define IW_NL80211_H
 
 #include <stdbool.h>
 #include <time.h>
@@ -513,5 +511,3 @@ static inline int no_seq_check(struct nl_msg __attribute__((unused))*msg,
 {
 	return NL_OK;
 }
-
-#endif /* IW_NL80211_H */
