@@ -1,4 +1,4 @@
-.TH wavemon 1 "February 2026" Linux "User Manuals"
+.TH wavemon 1 "December 2026" Linux "User Manuals"
 .SH NAME
 wavemon \- a wireless network monitor
 .SH SYNOPSIS
@@ -45,17 +45,15 @@ The
 .B Statistics
 section displays packet and byte counters and a few other packet-related
 statistics. Where the driver reports station byte counters, the current
-receive and transmit speeds in Mbps are shown next to the byte counts. They
-are computed from the byte counters once per second and smoothed with an
-exponential moving average, so that they settle within a few seconds.
+receive and transmit speeds in Mbps are shown alongside. They are computed
+from the byte counters once per second and smoothed with an exponential
+moving average, which settles within a few seconds.
 
 The subsequent
 .B Info
-subsection lists the current operational mode, Wi-Fi security details
-(protocol, authentication suite, ciphers, and Management Frame Protection
-status), and configuration of the wireless interface. What parameters are
-actually shown depends on the capabilities and selected mode of your network
-device.
+subsection lists the current operational mode and configuration of the
+wireless interface. What parameters are actually shown depends on the
+capabilities and selected mode of your network device.
 
 Lastly, the
 .B Network

@@ -31,11 +31,11 @@ struct scan_entry {
 	struct ether_addr	ap_addr;
 	char			essid[MAX_ESSID_LEN + 2];
 	uint32_t		freq;
-	int			chan;
-	bool			has_key:1,
-				ht_capable:1,
-				rm_enabled:1,
-				mesh_enabled:1;
+	int			    chan;
+	bool			has_key:1;
+    bool			ht_capable:1;
+    bool			rm_enabled:1;
+    bool			mesh_enabled:1;
 
 	uint32_t		last_seen;
 	uint64_t		tsf;
@@ -43,8 +43,9 @@ struct scan_entry {
 	int8_t			bss_signal;
 	uint8_t			bss_signal_qual;
 	uint16_t		bss_capa;
-	uint8_t			bss_sta_count,
-				bss_chan_usage;
+	uint8_t			bss_sta_count;
+    uint8_t			bss_chan_usage;
+
 	struct iw_nl80211_security sec;
 
 	struct scan_entry	*next;
