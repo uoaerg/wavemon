@@ -654,16 +654,23 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 				waddstr_b(w_info, sec->group);
 			}
 
+			/*
+			 * MFPC=1, MFPR=1: required (WPA3-only, OWE, 6 GHz).
+			 * MFPC=1, MFPR=0: capable (WPA2/WPA3 transition mode).
+			 * MFPC=0, MFPR=0: disabled (legacy WPA2).
+			 * MFPC=0, MFPR=1: invalid, handled like MFPC=0, MFPR=0.
+			 * The station's MFP flag is a fallback without RSN data.
+			 */
 			waddstr(w_info, ", MFP: ");
-			if (ls_cur->mfp)
-				waddstr_b(w_info, "active");
-			else if (sec->flags & SEC_MFPR)
+			if ((sec->flags & (SEC_MFPC | SEC_MFPR)) == (SEC_MFPC | SEC_MFPR))
 				waddstr_b(w_info, "required");
 			else if (sec->flags & SEC_MFPC)
 				waddstr_b(w_info, "capable");
+			else if (ls_cur->mfp)
+				waddstr_b(w_info, "active");
 			else
 				waddstr_b(w_info, "off");
-		} else if (ls_cur->bss_capa & WLAN_CAPABILITY_PRIVACY) { // Privacy bit set.
+		} else if (ls_cur->bss_capa & WLAN_CAPABILITY_PRIVACY) {
 			wadd_attr_str(w_info, COLOR_PAIR(CP_RED) | A_BOLD, "WEP");
 		} else {
 			wadd_attr_str(w_info, COLOR_PAIR(CP_GREEN) | A_BOLD, "Open");
