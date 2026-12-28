@@ -638,7 +638,7 @@ static void parse_rsn_wpa_body(struct iw_nl80211_security *sec,
 }
 
 void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
-                               const uint8_t *ie, size_t ielen) {
+                               const uint8_t *ie, int ielen) {
   // Microsoft WPA OUI 00:50:F2:01.
   // https://www.wi-fi.org/system/files/WPA_80211_v3_1_090922.pdf
   static const uint8_t wpa_oui_type[4] = {0x00, 0x50, 0xf2, 0x01};
@@ -648,7 +648,7 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
 
   memset(sec, 0, sizeof(*sec));
 
-  while (ie && ielen >= 2 && ielen >= (size_t)ie[1] + 2) {
+  while (ie && ielen >= 2 && ielen >= ie[1] + 2) {
     const ie_id_t id = (ie_id_t)ie[0];
     const uint8_t len = ie[1];
     const uint8_t *payload = ie + 2;

@@ -2,7 +2,6 @@
  * Definitions and functions for nl80211 based routines.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-
 #include <stdbool.h>
 #include <time.h>
 #include <netinet/ether.h>
@@ -326,15 +325,15 @@ extern void iw_nl80211_get_survey(struct iw_nl80211_survey *sd);
  * @mfpr:      RSN Management Frame Protection Required
  * @protocol:  security protocol string (e.g. "WPA", "WPA2", "WPA2/WPA3");
  *             empty without WPA/RSN IEs (WEP or open: see the BSS capability)
- * @akm:       authentication/key management suites (e.g. "PSK", "SAE", "802.1X")
+ * @akm:       Authentication/Key Management suites (e.g. "PSK", "SAE", "802.1X")
  * @pairwise:  pairwise cipher suites (e.g. "CCMP", "CCMP/TKIP")
  * @group:     group cipher suite (e.g. "CCMP", "TKIP")
  */
 struct iw_nl80211_security {
-	bool	has_wpa;
-	bool	has_rsn;
-	bool	mfpc;
-	bool	mfpr;
+	bool	has_wpa:1;
+	bool	has_rsn:1;
+	bool	mfpc:1;
+	bool	mfpr:1;
 
 	char	protocol[32];
 	char	akm[48];
@@ -342,13 +341,14 @@ struct iw_nl80211_security {
 	char	group[24];
 };
 extern void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
-				      const uint8_t *ie, size_t ielen);
+				      const uint8_t *ie, int ielen);
 
 /* struct iw_nl80211_linkstat - aggregate link statistics
  * @status:           association status (%nl80211_bss_status)
  * @bssid:            station MAC address
  * @inactive_time:    inactivity in msec
  * @connected_time:   time since last connecting in sec
+ * @sample_ts:        monotonic time at which the station info was read
  * @beacon_loss:      count of time beacon loss was detected
  * @rx_bytes/packets: byte/packet counter for RX direction
  * @rx_drop_misc:     packets dropped for unspecified reasons
@@ -356,16 +356,16 @@ extern void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
  * @tx_retries:       TX retry counter
  * @tx_failed:        TX failure counter
  * @expected_thru:    expected throughput in kB/s
- * @beacon_int:	      beacon interval in Time Units of 1024usec
- * @dtim_period:      DTIM period for beaconing
- * @beacon_avg_sig:   average beacon signal (in dBm)
- * @beacons:          number of beacons received
- * @beacon_loss:      count of times beacon loss was detected
  * @signal:           signal strength in dBm (0 if not present)
  * @signal_avg:       average signal strength in dBm
  * @bss_signal:       signal strength of BSS probe in dBm (or 0)
  * @bss_signal_qual:  unitless signal strength of BSS probe, 0..100
  * @bss_capa:         BSS capability flags
+ * @beacon_int:	      beacon interval in Time Units of 1024usec
+ * @dtim_period:      DTIM period for beaconing
+ * @beacon_avg_sig:   average beacon signal (in dBm)
+ * @beacons:          number of beacons received
+ * @beacon_loss:      count of times beacon loss was detected
  * @tx_bitrate:       string describing current TX bitrate
  * @rx_bitrate:       string describing current RX bitrate
  * @cts_protection:   whether CTS protection is set
@@ -375,7 +375,6 @@ extern void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
  * @mfp:              Management Frame Protection
  * @tdls:             Tunneled Direct Link Setup
  * @survey:           channel survey data (where present)
- * @sample_ts:        monotonic time at which the station info was read
  * @security:         Wi-Fi security parameters of associated BSS
  */
 struct iw_nl80211_linkstat {
@@ -384,46 +383,49 @@ struct iw_nl80211_linkstat {
 	/*
 	 * Station details (not always filled in):
 	 */
-	uint32_t		inactive_time,
-				connected_time;
+	uint32_t		inactive_time;
+    uint32_t		connected_time;
+
+	struct timespec			sample_ts;
 	uint64_t		rx_bytes;
 	uint32_t		rx_packets;
 	uint64_t		rx_drop_misc;
 
-	uint16_t		beacon_int;
-	uint8_t			dtim_period,
-				beacon_avg_sig;
-	uint64_t		beacons;
-	uint32_t		beacon_loss;
-
 	uint64_t		tx_bytes;
-	uint32_t		tx_packets,
-				tx_retries,
-				tx_failed;
+	uint32_t		tx_packets;
+    uint32_t		tx_retries;
+    uint32_t    	tx_failed;
 
-	uint32_t		expected_thru;
-	int8_t			signal,
-				signal_avg;
+    uint32_t		expected_thru;
+    int8_t			signal;
+    int8_t          signal_avg;
 
-	int8_t			bss_signal;
-	uint8_t			bss_signal_qual;
-	uint16_t		bss_capa;
+    int8_t			bss_signal;
+    uint8_t			bss_signal_qual;
+    uint16_t		bss_capa;
 
-	char			tx_bitrate[100],
-				rx_bitrate[100];
+    uint16_t		beacon_int;
+    uint8_t			dtim_period;
+    uint8_t         beacon_avg_sig;
+    uint64_t		beacons;
+    uint32_t		beacon_loss;
 
-	bool			cts_protection:1,
-				long_preamble:1,
-				short_slot_time:1,
-				wme:1,
-				mfp:1,
-				tdls:1;
-	/*
+    char			tx_bitrate[100];
+    char			rx_bitrate[100];
+
+	bool			cts_protection:1;
+    bool			long_preamble:1;
+    bool			short_slot_time:1;
+    bool			wme:1;
+    bool		    mfp:1;
+    bool	        tdls:1;
+
+    /*
 	 * Channel survey data (requires suitable card, e.g. ath9k).
 	 */
 	struct iw_nl80211_survey	survey;
 
-	struct timespec			sample_ts;
+    /* Security parameters (only if BSS is associated). */
 	struct iw_nl80211_security	security;
 };
 extern void iw_nl80211_get_linkstat(struct iw_nl80211_linkstat *ls);
