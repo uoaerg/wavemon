@@ -101,8 +101,9 @@ static void fmt_scan_entry(struct scan_entry *cur, char buf[], size_t buflen)
      * | 1           | Present          | Present          | WPA1/WPA2 mixed mode    |
      * +-------------+------------------+------------------+-------------------------+
      */
-	if (cur->sec.has_wpa || cur->sec.has_rsn)
-		len += snprintf(buf + len, buflen - len, ", %s", cur->sec.protocol);
+	if (cur->sec.flags)	/* WPA1 or RSN present */
+		len += snprintf(buf + len, buflen - len, ", %s",
+				iw_nl80211_sec_protocol(&cur->sec));
 	else if (cur->bss_capa & WLAN_CAPABILITY_PRIVACY)
 		len += snprintf(buf + len, buflen - len, ", WEP");
 

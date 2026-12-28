@@ -317,31 +317,36 @@ struct iw_nl80211_survey {
 };
 extern void iw_nl80211_get_survey(struct iw_nl80211_survey *sd);
 
+/*
+ * Security flags of a BSS, from its RSN/WPA elements. An RSN element always
+ * sets at least one of WPA2/WPA3/OWE (WPA2 by default), and the MFP bits
+ * only come with RSN, so flags == 0 means neither RSN nor WPA is present.
+ */
+enum {
+	SEC_WPA1 = 1 << 0,	/* WPA1 vendor IE present */
+	SEC_WPA2 = 1 << 1,
+	SEC_WPA3 = 1 << 2,
+	SEC_OWE  = 1 << 3,
+	SEC_MFPC = 1 << 4,	/* Management Frame Protection Capable */
+	SEC_MFPR = 1 << 5,	/* Management Frame Protection Required */
+};
+
 /**
  * struct iw_nl80211_security - Wi-Fi security parameters parsed from BSS IEs
- * @has_wpa:   WPA1 vendor IE present
- * @has_rsn:   RSN (WPA2/WPA3) IE present
- * @mfpc:      RSN Management Frame Protection Capable
- * @mfpr:      RSN Management Frame Protection Required
- * @protocol:  security protocol string (e.g. "WPA", "WPA2", "WPA2/WPA3");
- *             empty without WPA/RSN IEs (WEP or open: see the BSS capability)
+ * @flags:     SEC_* flags
  * @akm:       Authentication/Key Management suites (e.g. "PSK", "SAE", "802.1X")
  * @pairwise:  pairwise cipher suites (e.g. "CCMP", "CCMP/TKIP")
  * @group:     group cipher suite (e.g. "CCMP", "TKIP")
  */
 struct iw_nl80211_security {
-	bool	has_wpa:1;
-	bool	has_rsn:1;
-	bool	mfpc:1;
-	bool	mfpr:1;
-
-	char	protocol[32];
+	uint8_t	flags;
 	char	akm[48];
 	char	pairwise[48];
 	char	group[24];
 };
 extern void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
 				      const uint8_t *ie, int ielen);
+extern const char *iw_nl80211_sec_protocol(const struct iw_nl80211_security *sec);
 
 /* struct iw_nl80211_linkstat - aggregate link statistics
  * @status:           association status (%nl80211_bss_status)

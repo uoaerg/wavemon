@@ -492,9 +492,6 @@ static const char *cipher_suite_name(const uint8_t *suite, char *buf,
   return buf;
 }
 
-/* Security protocols implied by the RSN AKM suites; several may be set. */
-enum { SEC_WPA2 = 1 << 0, SEC_WPA3 = 1 << 1, SEC_OWE = 1 << 2 };
-
 static const char *akm_suite_name(const uint8_t *suite, bool is_rsn,
                                   unsigned *flags, char *buf, size_t buflen) {
   static const uint8_t oui_rsn[3] = {0x00, 0x0f, 0xac};
@@ -578,7 +575,10 @@ static const char *akm_suite_name(const uint8_t *suite, bool is_rsn,
   return buf;
 }
 
-/* Parse an RSN or WPA element body into @sec; return the SEC_* flags. */
+/*
+ * Parse an RSN or WPA element body into @sec; return the SEC_WPA2/WPA3/OWE
+ * flags implied by the AKM suites.
+ */
 static unsigned parse_rsn_wpa_body(struct iw_nl80211_security *sec,
                                    const uint8_t *data, size_t len,
                                    bool is_rsn) {
@@ -627,9 +627,9 @@ static unsigned parse_rsn_wpa_body(struct iw_nl80211_security *sec,
     uint16_t caps = data[pos] | (data[pos + 1] << 8);
 
     if (caps & (1 << 6))
-      sec->mfpr = true;
+      sec->flags |= SEC_MFPR;
     if (caps & (1 << 7))
-      sec->mfpc = true;
+      sec->flags |= SEC_MFPC;
   }
 
 out:
@@ -644,7 +644,6 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
   // Microsoft WPA OUI 00:50:F2:01.
   // https://www.wi-fi.org/system/files/WPA_80211_v3_1_090922.pdf
   static const uint8_t wpa_oui_type[4] = {0x00, 0x50, 0xf2, 0x01};
-  unsigned flags = 0;
   const uint8_t *rsn = NULL, *wpa = NULL;
   size_t rsn_len = 0, wpa_len = 0;
 
@@ -659,7 +658,6 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
     case IE_RSN:
       // Decode low/high byte of payload as RSN version, which must be 1.
       if (len >= 2 && (payload[0] | (payload[1] << 8)) == 1) {
-        sec->has_rsn = true;
         rsn = payload + 2;
         rsn_len = len - 2;
       }
@@ -669,7 +667,7 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
       // Parsing of RSN version field is as above.
       if (len >= 6 && memcmp(payload, wpa_oui_type, 4) == 0 &&
           (payload[4] | (payload[5] << 8)) == 1) {
-        sec->has_wpa = true;
+        sec->flags |= SEC_WPA1;
         wpa = payload + 6;
         wpa_len = len - 6;
       }
@@ -686,27 +684,30 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
    * A mixed WPA/WPA2 BSS advertises both elements; show the suites of RSN,
    * which any WPA2-capable client uses, and those of WPA only without RSN.
    */
-  if (sec->has_rsn)
-    flags = parse_rsn_wpa_body(sec, rsn, rsn_len, true);
-  else if (sec->has_wpa)
-    flags = parse_rsn_wpa_body(sec, wpa, wpa_len, false);
+  if (rsn)
+    sec->flags |= parse_rsn_wpa_body(sec, rsn, rsn_len, true);
+  else if (wpa)
+    sec->flags |= parse_rsn_wpa_body(sec, wpa, wpa_len, false);
+}
 
-  /*
-   * OWE is a pure mode and never mixed with WPA/WPA2/WPA3, so it takes
-   * precedence. Otherwise pure modes WPA1, WPA2, WPA3; and mixed modes
-   * WPA1/WPA2 and WPA2/WPA3. Rare WPA1/WPA2/WPA3 is shown as WPA2/WPA3.
-   * (WiFi alliance forbids TKIP/WPA1 alongside WPA3).
-   */
-  if (flags & SEC_OWE)
-    snprintf(sec->protocol, sizeof(sec->protocol), "OWE");
-  else if (flags & SEC_WPA3)
-    snprintf(sec->protocol, sizeof(sec->protocol),
-             flags & SEC_WPA2 ? "WPA2/WPA3" : "WPA3");
-  else if (flags & SEC_WPA2)
-    snprintf(sec->protocol, sizeof(sec->protocol),
-             sec->has_wpa ? "WPA1/WPA2" : "WPA2");
-  else if (sec->has_wpa)
-    snprintf(sec->protocol, sizeof(sec->protocol), "WPA");
+/*
+ * Protocol of @sec. OWE is a pure mode and never mixed with WPA/WPA2/WPA3,
+ * so it takes precedence. Otherwise pure modes WPA1, WPA2, WPA3; and mixed
+ * modes WPA1/WPA2 and WPA2/WPA3. Rare WPA1/WPA2/WPA3 is shown as WPA2/WPA3.
+ * (Wi-Fi Alliance forbids TKIP/WPA1 alongside WPA3.)
+ */
+const char *iw_nl80211_sec_protocol(const struct iw_nl80211_security *sec) {
+  if (sec->flags & SEC_OWE)
+    return "OWE";
+  if (sec->flags & SEC_WPA3)
+    return sec->flags & SEC_WPA2 ? "WPA2/WPA3" : "WPA3";
+  if (sec->flags & SEC_WPA2)
+    return sec->flags & SEC_WPA1 ? "WPA1/WPA2" : "WPA2";
+  if (sec->flags & SEC_WPA1)
+    return "WPA";
+
+  /* Without RSN/WPA elements (sec->flags == 0) it is WEP or open: see the BSS capability. */
+  return "WEP or Open";
 }
 
 static int link_handler(struct nl_msg *msg, void *arg) {

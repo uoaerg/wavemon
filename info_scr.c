@@ -630,11 +630,13 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 	} else {
 		const struct iw_nl80211_security *sec = &ls_cur->security;
 
-		if (sec->has_wpa || sec->has_rsn) {
+		if (sec->flags) {	/* WPA1 or RSN present */
+			const char *proto = iw_nl80211_sec_protocol(sec);
+
 			if (sec->akm[0])
-				snprintf(tmp, sizeof(tmp), "%s (%s)", sec->protocol, sec->akm);
+				snprintf(tmp, sizeof(tmp), "%s (%s)", proto, sec->akm);
 			else
-				snprintf(tmp, sizeof(tmp), "%s", sec->protocol);
+				snprintf(tmp, sizeof(tmp), "%s", proto);
 			waddstr_b(w_info, tmp);
 
 			if (sec->pairwise[0]) {
@@ -655,16 +657,16 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 			waddstr(w_info, ", MFP: ");
 			if (ls_cur->mfp)
 				waddstr_b(w_info, "active");
-			else if (sec->mfpr)
+			else if (sec->flags & SEC_MFPR)
 				waddstr_b(w_info, "required");
-			else if (sec->mfpc)
+			else if (sec->flags & SEC_MFPC)
 				waddstr_b(w_info, "capable");
 			else
 				waddstr_b(w_info, "off");
 		} else if (ls_cur->bss_capa & WLAN_CAPABILITY_PRIVACY) { // Privacy bit set.
 			wadd_attr_str(w_info, COLOR_PAIR(CP_RED) | A_BOLD, "WEP");
 		} else {
-			wadd_attr_str(w_info, COLOR_PAIR(CP_RED) | A_BOLD, "Open (unencrypted)");
+			wadd_attr_str(w_info, COLOR_PAIR(CP_GREEN) | A_BOLD, "Open");
 		}
 	}
 	wclrtoborder(w_info);
