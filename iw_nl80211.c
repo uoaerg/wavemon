@@ -447,12 +447,11 @@ static int have_split_wiphy_handler(struct nl_msg *msg, void *arg) {
   return NL_SKIP;
 }
 
-/* Append @sep and @tok to @buf, or only @tok if @buf is empty; truncates. */
-static void append_token(char *buf, size_t buflen, const char *tok,
-                         const char *sep) {
+/* Append " tok" to @buf, or "tok" if @buf is empty; truncates safely. */
+static void append_token(char *buf, size_t buflen, const char *tok) {
   size_t len = strlen(buf);
 
-  snprintf(buf + len, buflen - len, "%s%s", len ? sep : "", tok);
+  snprintf(buf + len, buflen - len, "%s%s", len ? " " : "", tok);
 }
 
 static const char *cipher_suite_name(const uint8_t *suite, char *buf,
@@ -589,42 +588,38 @@ static unsigned parse_rsn_wpa_body(struct iw_nl80211_security *sec,
   uint16_t cnt;
 
   if (len == 0) {
-    append_token(sec->group, sizeof(sec->group), is_rsn ? "CCMP" : "TKIP",
-                 " ");
+    append_token(sec->group, sizeof(sec->group), is_rsn ? "CCMP" : "TKIP");
     append_token(sec->pairwise, sizeof(sec->pairwise),
-                 is_rsn ? "CCMP" : "TKIP", " ");
-    append_token(sec->akm, sizeof(sec->akm), "802.1X", " ");
-    return is_rsn ? SEC_WPA2 : 0;
+                 is_rsn ? "CCMP" : "TKIP");
+    append_token(sec->akm, sizeof(sec->akm), "802.1X");
+    goto out;
   }
 
   /* Group Data Cipher Suite (4 bytes) */
   if (pos + 4 > len)
-    return flags;
+    goto out;
   append_token(sec->group, sizeof(sec->group),
-               cipher_suite_name(data + pos, tmp, sizeof(tmp)), " ");
+               cipher_suite_name(data + pos, tmp, sizeof(tmp)));
   pos += 4;
 
   /* Pairwise Cipher Suite Count (2 bytes) + Suites */
   if (pos + 2 > len)
-    return flags;
+    goto out;
   cnt = data[pos] | (data[pos + 1] << 8);
   pos += 2;
   for (uint16_t i = 0; i < cnt && pos + 4 <= len; i++, pos += 4) {
     append_token(sec->pairwise, sizeof(sec->pairwise),
-                 cipher_suite_name(data + pos, tmp, sizeof(tmp)), " ");
+                 cipher_suite_name(data + pos, tmp, sizeof(tmp)));
   }
   if (pos + 2 > len)
-    return flags;
+    goto out;
 
   /* AKM Suite Count (2 bytes) + Suites */
   cnt = data[pos] | (data[pos + 1] << 8);
   pos += 2;
-  if (is_rsn && cnt == 0)
-    flags |= SEC_WPA2;
   for (uint16_t i = 0; i < cnt && pos + 4 <= len; i++, pos += 4) {
     append_token(sec->akm, sizeof(sec->akm),
-                 akm_suite_name(data + pos, is_rsn, &flags, tmp, sizeof(tmp)),
-                 " ");
+                 akm_suite_name(data + pos, is_rsn, &flags, tmp, sizeof(tmp)));
   }
 
   /* RSN Capabilities (2 bytes) */
@@ -637,6 +632,10 @@ static unsigned parse_rsn_wpa_body(struct iw_nl80211_security *sec,
       sec->mfpc = true;
   }
 
+out:
+  /* RSN without a recognised AKM suite: assume WPA2. */
+  if (is_rsn && !flags)
+    flags = SEC_WPA2;
   return flags;
 }
 
@@ -692,18 +691,22 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
   else if (sec->has_wpa)
     flags = parse_rsn_wpa_body(sec, wpa, wpa_len, false);
 
-  if (sec->has_wpa || sec->has_rsn) {
-    if (sec->has_rsn && !flags)
-      flags = SEC_WPA2;
-    if (sec->has_wpa)
-      append_token(sec->protocol, sizeof(sec->protocol), "WPA", "/");
-    if (flags & SEC_WPA2)
-      append_token(sec->protocol, sizeof(sec->protocol), "WPA2", "/");
-    if (flags & SEC_WPA3)
-      append_token(sec->protocol, sizeof(sec->protocol), "WPA3", "/");
-    if (flags & SEC_OWE)
-      append_token(sec->protocol, sizeof(sec->protocol), "OWE", "/");
-  }
+  /*
+   * OWE is a pure mode and never mixed with WPA/WPA2/WPA3, so it takes
+   * precedence. Otherwise pure modes WPA1, WPA2, WPA3; and mixed modes
+   * WPA1/WPA2 and WPA2/WPA3. Rare WPA1/WPA2/WPA3 is shown as WPA2/WPA3.
+   * (WiFi alliance forbids TKIP/WPA1 alongside WPA3).
+   */
+  if (flags & SEC_OWE)
+    snprintf(sec->protocol, sizeof(sec->protocol), "OWE");
+  else if (flags & SEC_WPA3)
+    snprintf(sec->protocol, sizeof(sec->protocol),
+             flags & SEC_WPA2 ? "WPA2/WPA3" : "WPA3");
+  else if (flags & SEC_WPA2)
+    snprintf(sec->protocol, sizeof(sec->protocol),
+             sec->has_wpa ? "WPA1/WPA2" : "WPA2");
+  else if (sec->has_wpa)
+    snprintf(sec->protocol, sizeof(sec->protocol), "WPA");
 }
 
 static int link_handler(struct nl_msg *msg, void *arg) {
