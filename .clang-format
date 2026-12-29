@@ -1,0 +1,72 @@
+# clang-format configuration for wavemon (requires clang-format >= 16).
+#
+# Linux kernel style, but indented with 8 spaces instead of tabs: K&R braces with
+# the function brace on its own line, 'char *p'. Options were chosen to minimise
+# changes to existing code.
+#
+# clang-format does not replace tabs inside multi-line comments. To convert a
+# file completely, run expand(1) on it before clang-format.
+---
+Language: Cpp
+BasedOnStyle: LLVM
+
+# Indentation
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ContinuationIndentWidth: 4
+IndentCaseLabels: false
+IndentGotoLabels: false
+IndentPPDirectives: None
+
+# Line breaking
+ColumnLimit: 100
+BreakStringLiterals: false
+ReflowComments: false
+MaxEmptyLinesToKeep: 2
+KeepEmptyLinesAtTheStartOfBlocks: true
+
+# Braces and short statements
+BreakBeforeBraces: Linux
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortEnumsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+
+# Alignment. The code aligns some struct members, initializers and macros by
+# hand, but not consistently, so enforcing it would change more lines than not.
+AlignAfterOpenBracket: Align
+AlignArrayOfStructures: Left
+AlignOperands: DontAlign
+AlignTrailingComments:
+  Kind: Always
+AlignConsecutiveAssignments:
+  Enabled: true
+  AcrossEmptyLines: false
+  AcrossComments: false
+AlignConsecutiveDeclarations:
+  Enabled: true
+AlignConsecutiveMacros:
+  Enabled: true
+AlignEscapedNewlines: DontAlign
+
+# Spacing
+PointerAlignment: Right
+DerivePointerAlignment: false
+SpaceAfterCStyleCast: false
+SpaceBeforeParens: ControlStatements
+SpacesBeforeTrailingComments: 1
+SpacesInLineCommentPrefix:
+  Minimum: 0
+  Maximum: -1
+Cpp11BracedListStyle: false  # '{ 0 }' rather than '{0}'
+BitFieldColonSpacing: None
+
+# Include order matters (iw_if.h, wavemon.h etc. pull in system headers).
+SortIncludes: Never
+
+# libnl iteration macros
+ForEachMacros:
+  - nla_for_each_nested

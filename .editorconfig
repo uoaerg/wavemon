@@ -1,0 +1,39 @@
+# EditorConfig for wavemon (https://editorconfig.org), matching .clang-format.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# C sources: IndentWidth 4, TabWidth 4, UseTab Never, ColumnLimit 100.
+[*.{c,h}]
+indent_style = space
+indent_size = 4
+tab_width = 4
+max_line_length = 100
+
+# Kernel header, copied verbatim: do not touch.
+[nl80211.h]
+indent_style = unset
+indent_size = unset
+tab_width = unset
+max_line_length = unset
+trim_trailing_whitespace = unset
+insert_final_newline = unset
+
+# Make recipes need tabs.
+[{Makefile,Makefile.in}]
+indent_style = tab
+
+# Generated or third-party build files.
+[{configure,config/**}]
+indent_style = unset
+indent_size = unset
+trim_trailing_whitespace = unset
+insert_final_newline = unset
+
+# Markdown uses two trailing spaces for a line break.
+[*.md]
+trim_trailing_whitespace = false
