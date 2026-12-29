@@ -427,8 +427,7 @@ static int reg_handler(struct nl_msg *msg, void *arg) {
   return NL_SKIP;
 }
 
-/* Check if nl80211 allows splitting of wiphy information. Adapted from
- * iw:info.c.*/
+/* Check if nl80211 allows splitting of wiphy information. Adapted from iw:info.c.*/
 static int have_split_wiphy_handler(struct nl_msg *msg, void *arg) {
   struct nlattr *tb_msg[NL80211_ATTR_MAX + 1];
   struct genlmsghdr *gnlh = nlmsg_data(nlmsg_hdr(msg));
@@ -454,15 +453,28 @@ static void append_token(char *buf, size_t buflen, const char *tok) {
   snprintf(buf + len, buflen - len, "%s%s", len ? " " : "", tok);
 }
 
-static const char *cipher_suite_name(const uint8_t *suite, char *buf,
+static const char *cipher_suite_name(const uint8_t *data, char *buf,
                                      size_t buflen) {
   static const uint8_t ieee80211_oui[3] = {0x00, 0x0f, 0xac};
   static const uint8_t ms_oui[3] = {0x00, 0x50, 0xf2};
 
-  if (memcmp(suite, ieee80211_oui, 3) == 0 || memcmp(suite, ms_oui, 3) == 0) {
-    switch (suite[3]) {
+  if (memcmp(data, ms_oui, 3) == 0) {
+    switch (data[3]) {
     case 0:
-      return "Group";
+      return "Use group cipher suite";
+    case 1:
+      return "WEP-40";
+    case 2:
+      return "TKIP";
+    case 4:
+      return "CCMP";
+    case 5:
+      return "WEP-104";
+    }
+  } else if (memcmp(data, ieee80211_oui, 3) == 0) {
+    switch (data[3]) {
+    case 0:
+      return "Use group cipher suite";
     case 1:
       return "WEP-40";
     case 2:
@@ -472,9 +484,11 @@ static const char *cipher_suite_name(const uint8_t *suite, char *buf,
     case 5:
       return "WEP-104";
     case 6:
-      return "BIP-CMAC-128";
+      return "AES-128-CMAC";
+    case 7:
+      return "NO-GROUP";
     case 8:
-      return "GCMP-128";
+      return "GCMP";
     case 9:
       return "GCMP-256";
     case 10:
@@ -487,26 +501,26 @@ static const char *cipher_suite_name(const uint8_t *suite, char *buf,
       return "BIP-CMAC-256";
     }
   }
-  snprintf(buf, buflen, "%02X-%02X-%02X:%u", suite[0], suite[1], suite[2],
-           suite[3]);
+  snprintf(buf, buflen, "%02X-%02X-%02X:%u", data[0], data[1], data[2], data[3]);
   return buf;
 }
 
-static const char *akm_suite_name(const uint8_t *suite, unsigned *flags, char *buf,
+/* Return the Authentication and Key Management (AKM) suite name and set @flags. */
+static const char *akm_suite_name(const uint8_t *data, unsigned *flags, char *buf,
                                   size_t buflen) {
   static const uint8_t ms_oui[3] = {0x00, 0x50, 0xf2};
   static const uint8_t ieee80211_oui[3] = {0x00, 0x0f, 0xac};
   static const uint8_t wfa_oui[3] = {0x50, 0x6f, 0x9a};
 
-  if (memcmp(suite, ms_oui, 3) == 0) {
-    switch (suite[3]) {
+  if (memcmp(data, ms_oui, 3) == 0) {
+    switch (data[3]) {
     case 1:
       return "802.1X";
     case 2:
       return "PSK";
     }
-  } else if (memcmp(suite, ieee80211_oui, 3) == 0) {
-    switch (suite[3]) {
+  } else if (memcmp(data, ieee80211_oui, 3) == 0) {
+    switch (data[3]) {
     case 1:
       *flags |= SEC_WPA2;
       return "802.1X";
@@ -526,13 +540,15 @@ static const char *akm_suite_name(const uint8_t *suite, unsigned *flags, char *b
       *flags |= SEC_WPA2;
       return "PSK/SHA-256";
     case 7:
-      return "TDLS/TPK";
+      return "TDLS"; // Tunneled Direct Link Setup.
     case 8:
       *flags |= SEC_WPA3;
       return "SAE";
     case 9:
       *flags |= SEC_WPA3;
       return "FT/SAE";
+    case 10:
+      return "APPeerKey"; // Legacy/Unused.
     case 11:
       *flags |= SEC_WPA3;
       return "802.1X/Suite-B";
@@ -541,7 +557,7 @@ static const char *akm_suite_name(const uint8_t *suite, unsigned *flags, char *b
       return "802.1X/Suite-B-192";
     case 13:
       *flags |= SEC_WPA3;
-      return "FT/802.1X/SHA-384";
+      return "FT/802.1X/Suite-B-192";
     case 14:
       *flags |= SEC_WPA2;
       return "FILS/SHA-256";
@@ -563,6 +579,11 @@ static const char *akm_suite_name(const uint8_t *suite, unsigned *flags, char *b
     case 20:
       *flags |= SEC_WPA2;
       return "PSK/SHA-384";
+    case 21:
+      return "PASN"; // Preassociation Security Negotiation.
+    case 22:
+      *flags |= SEC_WPA3;
+      return "FT/802.1X/SHA-384";
     case 23:
       *flags |= SEC_WPA3;
       return "802.1X/SHA-384";
@@ -571,18 +592,22 @@ static const char *akm_suite_name(const uint8_t *suite, unsigned *flags, char *b
       return "SAE-EXT-KEY";
     case 25:
       *flags |= SEC_WPA3;
-      return "FT/SAE-EXT-KEY";
+      return "FT/SAE-EXT-KEY"; // Wi-Fi 7.
     }
-  } else if (memcmp(suite, wfa_oui, 3) == 0) {
-    switch (suite[3]) {
+  } else if (memcmp(data, wfa_oui, 3) == 0) {
+    switch (data[3]) {
     case 1:
       return "OSEN";
     case 2:
       *flags |= SEC_WPA3;
       return "DPP";
+    default:
+      snprintf(buf, buflen, "WFA-%u", data[3]);
+      return buf;
     }
   }
-  snprintf(buf, buflen, "%02X-%02X-%02X:%u", suite[0], suite[1], suite[2], suite[3]);
+
+  snprintf(buf, buflen, "%02X-%02X-%02X:%u", data[0], data[1], data[2], data[3]);
   return buf;
 }
 
@@ -598,10 +623,11 @@ static const char *akm_suite_name(const uint8_t *suite, unsigned *flags, char *b
  * |    5 | 802.1X/SHA-256          |    3 | FT over 802.1X (SHA-256)    |
  * |    6 | PSK/SHA-256             |    4 | FT over PSK (SHA-256)       |
  * |    8 | SAE                     |    9 | FT over SAE                 |
+ * |   12 | 802.1X/Suite-B-192      |   13 | FT over 802.1X (Suite-B)    |
  * |   14 | FILS (SHA-256)          |   16 | FT over FILS (SHA-256)      |
  * |   15 | FILS (SHA-384)          |   17 | FT over FILS (SHA-384)      |
  * |   20 | PSK/SHA-384             |   19 | FT over PSK (SHA-384)       |
- * |   23 | 802.1X/SHA-384          |   13 | FT over 802.1X (SHA-384)    |
+ * |   23 | 802.1X/SHA-384          |   22 | FT over 802.1X (SHA-384)    |
  * |   24 | SAE-EXT-KEY (Wi-Fi 7)   |   25 | FT over SAE-EXT-KEY         |
  * +------+-------------------------+------+-----------------------------+
  */
@@ -609,16 +635,17 @@ static bool akm_has_ft_variant(const uint8_t *akm, size_t n,
                                const uint8_t *suite) {
   static const uint8_t ieee80211_oui[3] = {0x00, 0x0f, 0xac};
   static const uint8_t ft_of[] = {
-      [1] = 3,
-      [2] = 4,
-      [5] = 3,
-      [6] = 4,
-      [8] = 9,
-      [14] = 16,
-      [15] = 17,
-      [20] = 19,
-      [23] = 13,
-      [24] = 25,
+      [1] = 3,        // 802.1X
+      [2] = 4,        // PSK
+      [5] = 3,        // 802.1X/SHA-256
+      [6] = 4,        // PSK/SHA-256
+      [8] = 9,        // SAE
+      [12] = 13,      // 802.1X/Suite-B-192
+      [14] = 16,      // FILS/SHA-256
+      [15] = 17,      // FILS/SHA-384
+      [20] = 19,      // PSK/SHA-384
+      [23] = 22,      // 802.1X/SHA-384
+      [24] = 25,      // SAE-EXT-KEY
   };
 
   if (memcmp(suite, ieee80211_oui, 3) == 0 && suite[3] < sizeof(ft_of) && ft_of[suite[3]]) {
@@ -643,9 +670,9 @@ static unsigned parse_rsn_wpa_body(struct iw_nl80211_security *sec,
   size_t pos = 0;
 
   if (len == 0) { /* Use fallback values. */
-    append_token(sec->group, sizeof(sec->group), is_rsn ? "CCMP" : "TKIP");
-    append_token(sec->pairwise, sizeof(sec->pairwise), sec->group);
-    append_token(sec->akm, sizeof(sec->akm), "802.1X");
+    snprintf(sec->group, sizeof(sec->group), "%s", is_rsn ? "CCMP" : "TKIP");
+    snprintf(sec->pairwise, sizeof(sec->pairwise), "%s", sec->group);
+    snprintf(sec->akm, sizeof(sec->akm), "802.1X");
     goto out;
   }
 
