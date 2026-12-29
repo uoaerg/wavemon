@@ -540,7 +540,7 @@ static const char *akm_suite_name(const uint8_t *suite, unsigned *flags, char *b
       *flags |= SEC_WPA3;
       return "802.1X/Suite-B-192";
     case 13:
-      *flags |= SEC_WPA2;
+      *flags |= SEC_WPA3;
       return "FT/802.1X/SHA-384";
     case 14:
       *flags |= SEC_WPA2;
@@ -563,6 +563,9 @@ static const char *akm_suite_name(const uint8_t *suite, unsigned *flags, char *b
     case 20:
       *flags |= SEC_WPA2;
       return "PSK/SHA-384";
+    case 23:
+      *flags |= SEC_WPA3;
+      return "802.1X/SHA-384";
     case 24:
       *flags |= SEC_WPA3;
       return "SAE-EXT-KEY";
@@ -598,6 +601,7 @@ static const char *akm_suite_name(const uint8_t *suite, unsigned *flags, char *b
  * |   14 | FILS (SHA-256)          |   16 | FT over FILS (SHA-256)      |
  * |   15 | FILS (SHA-384)          |   17 | FT over FILS (SHA-384)      |
  * |   20 | PSK/SHA-384             |   19 | FT over PSK (SHA-384)       |
+ * |   23 | 802.1X/SHA-384          |   13 | FT over 802.1X (SHA-384)    |
  * |   24 | SAE-EXT-KEY (Wi-Fi 7)   |   25 | FT over SAE-EXT-KEY         |
  * +------+-------------------------+------+-----------------------------+
  */
@@ -613,6 +617,7 @@ static bool akm_has_ft_variant(const uint8_t *akm, size_t n,
       [14] = 16,
       [15] = 17,
       [20] = 19,
+      [23] = 13,
       [24] = 25,
   };
 
@@ -639,8 +644,7 @@ static unsigned parse_rsn_wpa_body(struct iw_nl80211_security *sec,
 
   if (len == 0) { /* Use fallback values. */
     append_token(sec->group, sizeof(sec->group), is_rsn ? "CCMP" : "TKIP");
-    append_token(sec->pairwise, sizeof(sec->pairwise),
-                 is_rsn ? "CCMP" : "TKIP");
+    append_token(sec->pairwise, sizeof(sec->pairwise), sec->group);
     append_token(sec->akm, sizeof(sec->akm), "802.1X");
     goto out;
   }
