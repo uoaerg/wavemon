@@ -17,13 +17,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#define LISTVAL_MAX	32	/* maximum string length of `s' elements */
+#define LISTVAL_MAX 32 /* maximum string length of `s' elements */
 
-int	ll_create(void);
-void 	*ll_get(int ld, unsigned long n);
-void 	*ll_getall(int ld);
-void 	ll_reset(int ld);
-void 	ll_push(int ld, const char *format, ...);
-void 	ll_replace(int ld, unsigned long n, const char *format, ...);
+int           ll_create(void);
+void         *ll_get(int ld, unsigned long n);
+void         *ll_getall(int ld);
+void          ll_reset(int ld);
+void          ll_push(int ld, const char *format, ...);
+void          ll_replace(int ld, unsigned long n, const char *format, ...);
 unsigned long ll_size(int ld);
-void 	ll_destroy(int ld);
+void          ll_destroy(int ld);

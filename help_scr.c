@@ -24,17 +24,17 @@ static WINDOW *w_help;
 
 void scr_help_init(void)
 {
-	w_help = newwin_title(0, WAV_HEIGHT, "Help", false);
-	waddstr_center(w_help, WAV_HEIGHT/2 - 1, "don't panic.");
-	wrefresh(w_help);
+    w_help = newwin_title(0, WAV_HEIGHT, "Help", false);
+    waddstr_center(w_help, WAV_HEIGHT / 2 - 1, "don't panic.");
+    wrefresh(w_help);
 }
 
 int scr_help_loop(WINDOW *w_menu)
 {
-	return wgetch(w_menu);
+    return wgetch(w_menu);
 }
 
 void scr_help_fini(void)
 {
-	delwin(w_help);
+    delwin(w_help);
 }
