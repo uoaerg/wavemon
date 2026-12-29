@@ -576,6 +576,48 @@ static const char *akm_suite_name(const uint8_t *suite, bool is_rsn,
 }
 
 /*
+ * Whether the RSN AKM list @akm of @n suites also lists the Fast Transition
+ * (802.11r) variant of @suite, e.g. FT/802.1X for 802.1X. APs with fast
+ * roaming advertise both, the base suite for clients without FT support.
+ * +------+-------------------------+------+-----------------------------+
+ * | Base | Name                    | FT   | FT Name                     |
+ * +------+-------------------------+------+-----------------------------+
+ * |    1 | 802.1X                  |    3 | FT over 802.1X (SHA-256)    |
+ * |    2 | PSK                     |    4 | FT over PSK (SHA-256)       |
+ * |    5 | 802.1X/SHA-256          |    3 | FT over 802.1X (SHA-256)    |
+ * |    6 | PSK/SHA-256             |    4 | FT over PSK (SHA-256)       |
+ * |    8 | SAE                     |    9 | FT over SAE                 |
+ * |   14 | FILS (SHA-256)          |   16 | FT over FILS (SHA-256)      |
+ * |   15 | FILS (SHA-384)          |   17 | FT over FILS (SHA-384)      |
+ * |   20 | PSK/SHA-384             |   19 | FT over PSK (SHA-384)       |
+ * |   24 | SAE-EXT-KEY (Wi-Fi 7)   |   25 | FT over SAE-EXT-KEY         |
+ * +------+-------------------------+------+-----------------------------+
+ */
+static bool akm_has_ft_variant(const uint8_t *akm, size_t n,
+                               const uint8_t *suite) {
+  static const uint8_t oui_rsn[3] = {0x00, 0x0f, 0xac};
+  static const uint8_t ft_of[] = {
+      [1] = 3,
+      [2] = 4,
+      [5] = 3,
+      [6] = 4,
+      [8] = 9,
+      [14] = 16,
+      [15] = 17,
+      [20] = 19,
+      [24] = 25,
+  };
+
+  if (memcmp(suite, oui_rsn, 3) == 0 && suite[3] < sizeof(ft_of) && ft_of[suite[3]]) {
+    for (size_t i = 0; i < n; i++, akm += 4) {
+      if (memcmp(akm, oui_rsn, 3) == 0 && akm[3] == ft_of[suite[3]])
+        return true;
+    }
+  }
+  return false;
+}
+
+/*
  * Parse an RSN or WPA element body into @sec; return the SEC_WPA2/WPA3/OWE
  * flags implied by the AKM suites.
  */
@@ -583,17 +625,49 @@ static unsigned parse_rsn_wpa_body(struct iw_nl80211_security *sec,
                                    const uint8_t *data, size_t len,
                                    bool is_rsn) {
   unsigned flags = 0;
+  uint16_t cnt;
   char tmp[32];
   size_t pos = 0;
-  uint16_t cnt;
 
-  if (len == 0) {
+  if (len == 0) { /* Use fallback values. */
     append_token(sec->group, sizeof(sec->group), is_rsn ? "CCMP" : "TKIP");
     append_token(sec->pairwise, sizeof(sec->pairwise),
                  is_rsn ? "CCMP" : "TKIP");
     append_token(sec->akm, sizeof(sec->akm), "802.1X");
     goto out;
   }
+
+  /*
+   * RSN Body Layout (@data is past the first row, @len accounts for that):
+   *
+   *  0                   1                   2                   3
+   *  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+   * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   * | Element ID=48 |    Length     |         Version = 1           |
+   * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   * |                Group Data Cipher Suite (4 bytes)              |
+   * |            (e.g. 00-0F-AC : 04 for CCMP-128)                  |
+   * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   * |   Pairwise Suite Count (m)    |   Pairwise Cipher Suite 1 ... |
+   * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   * |       ... Pairwise Cipher Suites (4 * m bytes total)          |
+   * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   * |     AKM Suite Count (n)       |       AKM Suite 1 ...         |
+   * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   * |           ... AKM Suites (4 * n bytes total)                  |
+   * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   * |    RSN Capabilities (2 B)*    |      PMKID Count (k) (2 B)*   |
+   * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   * |           ... PMKID List (16 * k bytes total)*                |
+   * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   * |         Group Management Cipher Suite (4 bytes)*              |
+   * |            (e.g. 00-0F-AC : 06 for BIP-CMAC-128)              |
+   * +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   *
+   *  * Optional fields: an AP may stop after any field (as long as the
+   *    Element Length reflects it). Multi-byte integer fields (Version,
+   *    Counts, RSN Capabilities) are little-endian.
+   */
 
   /* Group Data Cipher Suite (4 bytes) */
   if (pos + 4 > len)
@@ -602,25 +676,35 @@ static unsigned parse_rsn_wpa_body(struct iw_nl80211_security *sec,
                cipher_suite_name(data + pos, tmp, sizeof(tmp)));
   pos += 4;
 
-  /* Pairwise Cipher Suite Count (2 bytes) + Suites */
+  /* Pairwise Cipher Suite Count (2 bytes) + Suites in 4-byte steps. */
   if (pos + 2 > len)
     goto out;
   cnt = data[pos] | (data[pos + 1] << 8);
   pos += 2;
+
   for (uint16_t i = 0; i < cnt && pos + 4 <= len; i++, pos += 4) {
     append_token(sec->pairwise, sizeof(sec->pairwise),
                  cipher_suite_name(data + pos, tmp, sizeof(tmp)));
   }
+
+  /* AKM Suite Count (2 bytes) + Suites in 4-byte steps. */
   if (pos + 2 > len)
     goto out;
-
-  /* AKM Suite Count (2 bytes) + Suites */
   cnt = data[pos] | (data[pos + 1] << 8);
   pos += 2;
-  for (uint16_t i = 0; i < cnt && pos + 4 <= len; i++, pos += 4) {
+
+  size_t avail = (len - pos) / 4;
+  if (cnt > avail)
+    cnt = avail;
+
+  for (size_t i = 0; i < cnt; i++) {
+    const uint8_t *suite = data + pos + i * 4;
+    if (is_rsn && akm_has_ft_variant(data + pos, cnt, suite))
+      continue;
     append_token(sec->akm, sizeof(sec->akm),
-                 akm_suite_name(data + pos, is_rsn, &flags, tmp, sizeof(tmp)));
+                 akm_suite_name(suite, is_rsn, &flags, tmp, sizeof(tmp)));
   }
+  pos += cnt * 4;
 
   /* RSN Capabilities (2 bytes) */
   if (is_rsn && pos + 2 <= len) {
@@ -659,17 +743,17 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
       // Decode low/high byte of payload as RSN version, which must be 1.
       if (len >= 2 && (payload[0] | (payload[1] << 8)) == 1) {
         rsn = payload + 2;
-        rsn_len = len - 2;
+        rsn_len = len - 2; /* Minus 2 version bytes. */
       }
       break;
     case IE_VENDOR_SPECIFIC:
       // WPA OUI with version 00:50:F2:01 is inserted before version field.
-      // Parsing of RSN version field is as above.
+      // Parsing of RSN version field is then as above.
       if (len >= 6 && memcmp(payload, wpa_oui_type, 4) == 0 &&
           (payload[4] | (payload[5] << 8)) == 1) {
         sec->flags |= SEC_WPA1;
         wpa = payload + 6;
-        wpa_len = len - 6;
+        wpa_len = len - 6; /* Minus 2 version + 4 wpa_oui_type bytes. */
       }
       break;
     default: /* ignored */
@@ -706,7 +790,8 @@ const char *iw_nl80211_sec_protocol(const struct iw_nl80211_security *sec) {
   if (sec->flags & SEC_WPA1)
     return "WPA";
 
-  /* Without RSN/WPA elements (sec->flags == 0) it is WEP or open: see the BSS capability. */
+  /* Without RSN/WPA elements (sec->flags == 0) it is WEP or open: see the
+   * BSS capability. */
   return "WEP or Open";
 }
 
