@@ -488,8 +488,15 @@ static int link_handler(struct nl_msg *msg, void *arg) {
   }
 
   if (bss[NL80211_BSS_CAPABILITY]) {
-     ls->bss_capa = nla_get_u16(bss[NL80211_BSS_CAPABILITY]);
+    ls->bss_capa = nla_get_u16(bss[NL80211_BSS_CAPABILITY]);
   }
+
+  if (bss[NL80211_BSS_INFORMATION_ELEMENTS])
+    iw_nl80211_parse_security(&ls->security, nla_data(bss[NL80211_BSS_INFORMATION_ELEMENTS]),
+                              nla_len(bss[NL80211_BSS_INFORMATION_ELEMENTS]));
+  else if (bss[NL80211_BSS_BEACON_IES])
+    iw_nl80211_parse_security(&ls->security, nla_data(bss[NL80211_BSS_BEACON_IES]),
+                              nla_len(bss[NL80211_BSS_BEACON_IES]));
 
   ls->status = nla_get_u32(bss[NL80211_BSS_STATUS]);
   switch (ls->status) {
@@ -497,15 +504,6 @@ static int link_handler(struct nl_msg *msg, void *arg) {
   case NL80211_BSS_STATUS_AUTHENTICATED:
   case NL80211_BSS_STATUS_IBSS_JOINED:
     memcpy(&ls->bssid, nla_data(bss[NL80211_BSS_BSSID]), ETH_ALEN);
-    {
-      struct nlattr *ie_attr = bss[NL80211_BSS_INFORMATION_ELEMENTS]
-                                   ? bss[NL80211_BSS_INFORMATION_ELEMENTS]
-                                   : bss[NL80211_BSS_BEACON_IES];
-
-      iw_nl80211_parse_security(&ls->security,
-                                ie_attr ? nla_data(ie_attr) : NULL,
-                                ie_attr ? nla_len(ie_attr) : 0);
-    }
     break;
   }
 
