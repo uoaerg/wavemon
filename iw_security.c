@@ -8,6 +8,15 @@
 
 #include "iw_nl80211.h"
 
+/* Organisationally Unique Identifiers (OUIs) of the cipher and AKM suites. */
+static const uint8_t ieee80211_oui[3] = {0x00, 0x0f, 0xac}; /* IEEE 802.11 (RSN) */
+static const uint8_t ms_oui[3] = {0x00, 0x50, 0xf2};        /* Microsoft (WPA) */
+static const uint8_t wfa_oui[3] = {0x50, 0x6f, 0x9a};       /* Wi-Fi Alliance */
+
+// Microsoft WPA OUI 00:50:F2:01.
+// https://www.wi-fi.org/system/files/WPA_80211_v3_1_090922.pdf
+static const uint8_t ms_oui_type[4] = {0x00, 0x50, 0xf2, 0x01};
+
 /* Append " tok" to @buf, or "tok" if @buf is empty; truncates safely. */
 static void append_token(char *buf, size_t buflen, const char *tok) {
   size_t len = strlen(buf);
@@ -17,9 +26,6 @@ static void append_token(char *buf, size_t buflen, const char *tok) {
 
 static const char *cipher_suite_name(const uint8_t *data, char *buf,
                                      size_t buflen) {
-  static const uint8_t ieee80211_oui[3] = {0x00, 0x0f, 0xac};
-  static const uint8_t ms_oui[3] = {0x00, 0x50, 0xf2};
-
   if (memcmp(data, ms_oui, 3) == 0) {
     switch (data[3]) {
     case 0:
@@ -70,10 +76,6 @@ static const char *cipher_suite_name(const uint8_t *data, char *buf,
 /* Return the Authentication and Key Management (AKM) suite name and set @flags. */
 static const char *akm_suite_name(const uint8_t *data, unsigned *flags, char *buf,
                                   size_t buflen) {
-  static const uint8_t ms_oui[3] = {0x00, 0x50, 0xf2};
-  static const uint8_t ieee80211_oui[3] = {0x00, 0x0f, 0xac};
-  static const uint8_t wfa_oui[3] = {0x50, 0x6f, 0x9a};
-
   if (memcmp(data, ms_oui, 3) == 0) {
     switch (data[3]) {
     case 1:
@@ -195,7 +197,6 @@ static const char *akm_suite_name(const uint8_t *data, unsigned *flags, char *bu
  */
 static bool akm_has_ft_variant(const uint8_t *akm, size_t n,
                                const uint8_t *suite) {
-  static const uint8_t ieee80211_oui[3] = {0x00, 0x0f, 0xac};
   static const uint8_t ft_of[] = {
       [1] = 3,        // 802.1X
       [2] = 4,        // PSK
@@ -327,9 +328,6 @@ out:
 
 void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
                                const uint8_t *ie, int ielen) {
-  // Microsoft WPA OUI 00:50:F2:01.
-  // https://www.wi-fi.org/system/files/WPA_80211_v3_1_090922.pdf
-  static const uint8_t wpa_oui_type[4] = {0x00, 0x50, 0xf2, 0x01};
   const uint8_t *rsn = NULL, *wpa = NULL;
   size_t rsn_len = 0, wpa_len = 0;
 
@@ -351,11 +349,11 @@ void iw_nl80211_parse_security(struct iw_nl80211_security *sec,
     case IE_VENDOR_SPECIFIC:
       // WPA OUI with version 00:50:F2:01 is inserted before version field.
       // Parsing of RSN version field is then as above.
-      if (len >= 6 && memcmp(payload, wpa_oui_type, 4) == 0 &&
+      if (len >= 6 && memcmp(payload, ms_oui_type, 4) == 0 &&
           (payload[4] | (payload[5] << 8)) == 1) {
         sec->flags |= SEC_WPA1;
         wpa = payload + 6;
-        wpa_len = len - 6; /* Minus 2 version + 4 wpa_oui_type bytes. */
+        wpa_len = len - 6; /* Minus 2 version + 4 ms_oui_type bytes. */
       }
       break;
     default: /* ignored */

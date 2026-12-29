@@ -671,7 +671,7 @@ static void display_info(WINDOW *w_info, struct iw_nl80211_ifstat *ifs)
 			else
 				waddstr_b(w_info, "off");
 		} else if (ls_cur->bss_capa & WLAN_CAPABILITY_PRIVACY) {
-			wadd_attr_str(w_info, COLOR_PAIR(CP_RED) | A_BOLD, "WEP");
+			waddstr_b(w_info, "WEP");
 		} else {
 			wadd_attr_str(w_info, COLOR_PAIR(CP_GREEN) | A_BOLD, "Open");
 		}
