@@ -456,10 +456,10 @@ static void append_token(char *buf, size_t buflen, const char *tok) {
 
 static const char *cipher_suite_name(const uint8_t *suite, char *buf,
                                      size_t buflen) {
-  static const uint8_t oui_rsn[3] = {0x00, 0x0f, 0xac};
-  static const uint8_t oui_wpa[3] = {0x00, 0x50, 0xf2};
+  static const uint8_t ieee80211_oui[3] = {0x00, 0x0f, 0xac};
+  static const uint8_t ms_oui[3] = {0x00, 0x50, 0xf2};
 
-  if (memcmp(suite, oui_rsn, 3) == 0 || memcmp(suite, oui_wpa, 3) == 0) {
+  if (memcmp(suite, ieee80211_oui, 3) == 0 || memcmp(suite, ms_oui, 3) == 0) {
     switch (suite[3]) {
     case 0:
       return "Group";
@@ -492,19 +492,20 @@ static const char *cipher_suite_name(const uint8_t *suite, char *buf,
   return buf;
 }
 
-static const char *akm_suite_name(const uint8_t *suite, bool is_rsn,
-                                  unsigned *flags, char *buf, size_t buflen) {
-  static const uint8_t oui_rsn[3] = {0x00, 0x0f, 0xac};
-  static const uint8_t oui_wpa[3] = {0x00, 0x50, 0xf2};
+static const char *akm_suite_name(const uint8_t *suite, unsigned *flags, char *buf,
+                                  size_t buflen) {
+  static const uint8_t ms_oui[3] = {0x00, 0x50, 0xf2};
+  static const uint8_t ieee80211_oui[3] = {0x00, 0x0f, 0xac};
+  static const uint8_t wfa_oui[3] = {0x50, 0x6f, 0x9a};
 
-  if (!is_rsn && memcmp(suite, oui_wpa, 3) == 0) {
+  if (memcmp(suite, ms_oui, 3) == 0) {
     switch (suite[3]) {
     case 1:
       return "802.1X";
     case 2:
       return "PSK";
     }
-  } else if (is_rsn && memcmp(suite, oui_rsn, 3) == 0) {
+  } else if (memcmp(suite, ieee80211_oui, 3) == 0) {
     switch (suite[3]) {
     case 1:
       *flags |= SEC_WPA2;
@@ -525,7 +526,7 @@ static const char *akm_suite_name(const uint8_t *suite, bool is_rsn,
       *flags |= SEC_WPA2;
       return "PSK/SHA-256";
     case 7:
-      return "TDLS";
+      return "TDLS/TPK";
     case 8:
       *flags |= SEC_WPA3;
       return "SAE";
@@ -564,14 +565,21 @@ static const char *akm_suite_name(const uint8_t *suite, bool is_rsn,
       return "PSK/SHA-384";
     case 24:
       *flags |= SEC_WPA3;
-      return "SAE-EXT";
+      return "SAE-EXT-KEY";
     case 25:
       *flags |= SEC_WPA3;
-      return "FT/SAE-EXT";
+      return "FT/SAE-EXT-KEY";
+    }
+  } else if (memcmp(suite, wfa_oui, 3) == 0) {
+    switch (suite[3]) {
+    case 1:
+      return "OSEN";
+    case 2:
+      *flags |= SEC_WPA3;
+      return "DPP";
     }
   }
-  snprintf(buf, buflen, "%02X-%02X-%02X:%u", suite[0], suite[1], suite[2],
-           suite[3]);
+  snprintf(buf, buflen, "%02X-%02X-%02X:%u", suite[0], suite[1], suite[2], suite[3]);
   return buf;
 }
 
@@ -595,7 +603,7 @@ static const char *akm_suite_name(const uint8_t *suite, bool is_rsn,
  */
 static bool akm_has_ft_variant(const uint8_t *akm, size_t n,
                                const uint8_t *suite) {
-  static const uint8_t oui_rsn[3] = {0x00, 0x0f, 0xac};
+  static const uint8_t ieee80211_oui[3] = {0x00, 0x0f, 0xac};
   static const uint8_t ft_of[] = {
       [1] = 3,
       [2] = 4,
@@ -608,9 +616,9 @@ static bool akm_has_ft_variant(const uint8_t *akm, size_t n,
       [24] = 25,
   };
 
-  if (memcmp(suite, oui_rsn, 3) == 0 && suite[3] < sizeof(ft_of) && ft_of[suite[3]]) {
+  if (memcmp(suite, ieee80211_oui, 3) == 0 && suite[3] < sizeof(ft_of) && ft_of[suite[3]]) {
     for (size_t i = 0; i < n; i++, akm += 4) {
-      if (memcmp(akm, oui_rsn, 3) == 0 && akm[3] == ft_of[suite[3]])
+      if (memcmp(akm, ieee80211_oui, 3) == 0 && akm[3] == ft_of[suite[3]])
         return true;
     }
   }
@@ -699,10 +707,11 @@ static unsigned parse_rsn_wpa_body(struct iw_nl80211_security *sec,
 
   for (size_t i = 0; i < cnt; i++) {
     const uint8_t *suite = data + pos + i * 4;
-    if (is_rsn && akm_has_ft_variant(data + pos, cnt, suite))
-      continue;
-    append_token(sec->akm, sizeof(sec->akm),
-                 akm_suite_name(suite, is_rsn, &flags, tmp, sizeof(tmp)));
+
+    if (!akm_has_ft_variant(data + pos, cnt, suite)) {
+      append_token(sec->akm, sizeof(sec->akm),
+                   akm_suite_name(suite, &flags, tmp, sizeof(tmp)));
+    }
   }
   pos += cnt * 4;
 
