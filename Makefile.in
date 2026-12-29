@@ -23,7 +23,8 @@ DEFS	 ?= @DEFS@
 LDLIBS	 ?= @LIBS@ @LIBNL3_CLI_LIBS@
 
 INSTALL = @INSTALL@
-RM	= rm -vf
+RM	    = rm -vf
+CLANG_FORMAT ?= clang-format
 
 MAIN	= @PACKAGE_NAME@.c
 HEADERS	= $(wildcard *.h)
@@ -49,7 +50,18 @@ configure: configure.ac
 tags: $(MAIN) $(PURESRC) $(HEADERS)
 	ctags $^ > $@
 
-.PHONY: all install uninstall clean distclean
+.PHONY: all install uninstall clean distclean format
+
+# clang-format leaves tabs inside multi-line comments, hence expand(1) first.
+# Files that are already formatted are not touched, to avoid needless rebuilds.
+format: .clang-format $(MAIN) $(PURESRC) $(HEADERS)
+	for f in $(filter-out nl80211.h,$(MAIN) $(PURESRC) $(HEADERS)); do \
+		expand -t4 "$$f" > "$$f.expand" && \
+		$(CLANG_FORMAT) --style=file --assume-filename="$$f" < "$$f.expand" > "$$f.format" || \
+			{ rm -f "$$f.expand" "$$f.format"; exit 1; }; \
+		cmp -s "$$f" "$$f.format" || { echo ' FMT ' "$$f"; cat "$$f.format" > "$$f"; }; \
+		rm -f "$$f.expand" "$$f.format"; \
+	done
 
 install: install-binaries install-docs
 
