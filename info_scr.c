@@ -256,7 +256,7 @@ static void display_packet_counts(void)
         snprintf(tmp, sizeof(tmp), "%s (%s", int_counts(ls_cur->rx_packets),
                  byte_units(ls_cur->rx_bytes));
         waddstr_b(w_stats, tmp);
-        if (rx_speed.valid) {
+        if (rx_speed.mbps > 0.009) {
             waddstr(w_stats, " @ ");
             snprintf(tmp, sizeof(tmp), "%.2f Mbps", rx_speed.mbps);
             waddstr_b(w_stats, tmp);
@@ -299,7 +299,7 @@ static void display_packet_counts(void)
         snprintf(tmp, sizeof(tmp), "%s (%s", int_counts(ls_cur->tx_packets),
                  byte_units(ls_cur->tx_bytes));
         waddstr_b(w_stats, tmp);
-        if (tx_speed.valid) {
+        if (tx_speed.mbps > 0.009) {
             waddstr(w_stats, " @ ");
             snprintf(tmp, sizeof(tmp), "%.2f Mbps", tx_speed.mbps);
             waddstr_b(w_stats, tmp);
