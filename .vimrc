@@ -38,16 +38,25 @@ function! s:WavemonC() abort
   " leaders (j); never auto-wrap code (no t), never reflow paragraphs (no a).
   setlocal formatoptions=croqj
 
-  if s:clang_format_py !=# ''
+  if has('python3') && s:clang_format_py !=# ''
     execute 'nnoremap <buffer> <silent> <C-K> :py3file ' . s:clang_format_py . '<CR>'
     execute 'vnoremap <buffer> <silent> <C-K> :py3file ' . s:clang_format_py . '<CR>'
     execute 'inoremap <buffer> <silent> <C-K> <C-O>:py3file ' . s:clang_format_py . '<CR>'
     command! -buffer ClangFormat call s:WavemonFormat(0)
+  elseif executable('clang-format')
+    nnoremap <buffer> <silent> <C-K> :call <SID>WavemonFormatFallback(0)<CR>
+    vnoremap <buffer> <silent> <C-K> :call <SID>WavemonFormatFallback(1)<CR>
+    inoremap <buffer> <silent> <C-K> <C-O>:call <SID>WavemonFormatFallback(0)<CR>
+    command! -buffer ClangFormat call s:WavemonFormatFallback(0)
   endif
 endfunction
 
-" Format the whole buffer (formatdiff = 0) or only the changed lines (1).
+" Format the whole buffer (diff = 0) or only the changed lines (1).
 function! s:WavemonFormat(diff) abort
+  if !has('python3')
+    call s:WavemonFormatFallback(0)
+    return
+  endif
   " clang-format.py tests whether these exist, not their values.
   if a:diff
     let l:formatdiff = 1
@@ -55,6 +64,16 @@ function! s:WavemonFormat(diff) abort
     let l:lines = 'all'
   endif
   execute 'py3file ' . s:clang_format_py
+endfunction
+
+function! s:WavemonFormatFallback(range_mode) abort
+  let l:view = winsaveview()
+  if a:range_mode
+    silent! '<,'>!clang-format
+  else
+    silent! %!clang-format
+  endif
+  call winrestview(l:view)
 endfunction
 
 function! s:WavemonFormatOnSave() abort
